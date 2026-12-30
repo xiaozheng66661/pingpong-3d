@@ -1,18 +1,18 @@
 {
-  "time": "2026-12-30T08:25:00.364Z",
+  "time": "2026-12-30T08:39:07.614Z",
   "passed": 24,
   "failed": 0,
   "tests": [
     {
       "name": "API 存在性与初始状态",
       "status": "passed",
-      "ms": 10,
+      "ms": 7,
       "error": null
     },
     {
       "name": "quick 开局：match/serveReady 与赛制参数",
       "status": "passed",
-      "ms": 8,
+      "ms": 6,
       "error": null
     },
     {
@@ -24,13 +24,13 @@
     {
       "name": "发球→回合→得分：自然发球产生事件并进入回合",
       "status": "passed",
-      "ms": 7,
+      "ms": 8,
       "error": null
     },
     {
       "name": "自然回合：发球→对拉→得分 完整事件链与记分",
       "status": "passed",
-      "ms": 9,
+      "ms": 10,
       "error": null
     },
     {
@@ -42,85 +42,85 @@
     {
       "name": "规则：发球轮换（每 2 分 / 10-9 仍每 2 分 / 10-10 后每球换）",
       "status": "passed",
-      "ms": 11,
+      "ms": 6,
       "error": null
     },
     {
       "name": "规则：11 分且领先 2 分胜局（10-10 加赛）",
       "status": "passed",
-      "ms": 19,
+      "ms": 17,
       "error": null
     },
     {
       "name": "规则：每局结束交换发球方（第1/2/3局）",
       "status": "passed",
-      "ms": 19,
+      "ms": 12,
       "error": null
     },
     {
       "name": "赛制：quick BO3 先赢 2 局（2-0 直接结束）",
       "status": "passed",
-      "ms": 13,
+      "ms": 12,
       "error": null
     },
     {
       "name": "赛事：开局 bracket 结构（8 人、中文名、战力、唯一玩家）",
       "status": "passed",
-      "ms": 8,
+      "ms": 6,
       "error": null
     },
     {
       "name": "赛事：玩家连胜三轮 → 冠军（BO3/BO3/BO5 + AI 对阵模拟）",
       "status": "passed",
-      "ms": 27,
+      "ms": 22,
       "error": null
     },
     {
       "name": "赛事：玩家首轮负 → 八强淘汰（名次/界面流转/AI 模拟）",
       "status": "passed",
-      "ms": 13,
+      "ms": 9,
       "error": null
     },
     {
       "name": "赛事：半决赛负 → 四强；决赛负 → 亚军",
       "status": "passed",
-      "ms": 46,
+      "ms": 33,
       "error": null
     },
     {
       "name": "赛事：多随机种子完整推进，AI 模拟与对阵结构保持一致",
       "status": "passed",
-      "ms": 127,
+      "ms": 97,
       "error": null
     },
     {
       "name": "规则：11 分制全胜局的 stats.maxRally 不含发球拍",
       "status": "passed",
-      "ms": 8,
+      "ms": 7,
       "error": null
     },
     {
       "name": "接口：serveReady 时 setSwing(true) 等价 startServe()",
       "status": "passed",
-      "ms": 6,
+      "ms": 5,
       "error": null
     },
     {
       "name": "接口：confirm() 0.25s 去抖",
       "status": "passed",
-      "ms": 12,
+      "ms": 8,
       "error": null
     },
     {
       "name": "物理不变量：长时模拟无 NaN / 不穿网 / 得分归属 / 阶段流转不卡死",
       "status": "passed",
-      "ms": 158,
+      "ms": 125,
       "error": null
     },
     {
       "name": "AI 三档差异可测：easy < normal < hard（玩家得分率 / 回球）",
       "status": "passed",
-      "ms": 404,
+      "ms": 280,
       "error": null
     },
     {
@@ -132,19 +132,19 @@
     {
       "name": "接口细节：menu confirm 无操作 / setKey 暂停与移动 / toMenu / stats 重置",
       "status": "passed",
-      "ms": 6,
+      "ms": 5,
       "error": null
     },
     {
       "name": "手感：玩家球拍按 45/s 指数平滑跟随目标（~50ms 内 90% 跟随）",
       "status": "passed",
-      "ms": 6,
+      "ms": 5,
       "error": null
     },
     {
       "name": "赛事：轮次强度递增（normal 与 hard，同一 bot 下 QF < 半决赛 < 决赛）",
       "status": "passed",
-      "ms": 2164,
+      "ms": 1366,
       "error": null
     }
   ]

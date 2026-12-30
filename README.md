@@ -40,7 +40,10 @@ js/three.min.js   本地 three.js r128（UMD）
 js/core.js        规则、物理、手感、AI、赛程（纯逻辑）
 js/render.js      3D 场景与特效
 js/ui.js          菜单/对阵表/HUD/结算/冠军页
-js/audio.js       WebAudio 合成音效
+js/sfx-samples.js 真实乒乓球采样（CC0，WAV base64）
+js/audio.js       WebAudio 音效（真实采样 + 合成提示音）
+audio/            采样源文件（hit1/hit2/bounce.wav）
+CREDITS.md        音频采样来源与许可
 js/main.js        输入与主循环
 tests/            自动化测试与截图（node tests/test-core.js 等）
 DESIGN.md         设计契约

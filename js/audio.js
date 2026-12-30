@@ -1,4 +1,5 @@
-// 音效引擎：全部 WebAudio 合成，无外部音频资源
+// 音效引擎：击球/弹桌/落地优先播放 CC0 真实录音采样（js/sfx-samples.js 内嵌 data URI），
+// 采样未就绪或解码失败时回退到 WebAudio 合成；其余提示音仍为纯合成，无外部音频请求
 // 暴露 window.PPAudio = { init(), unlock(), consume(events), ui(name), click(), hover() }
 (function () {
   'use strict';
@@ -10,6 +11,11 @@
   var lastHitAt = 0;
   var lastNetAt = 0;
   var lastVictoryAt = -10000;
+
+  // 真实采样：解码后的 AudioBuffer（hit1/hit2/bounce），未就绪时为 null
+  var samples = { hit1: null, hit2: null, bounce: null };
+  var samplesLoading = false;
+  var samplesUnavailable = false;
 
   function nowMs() {
     return (window.performance && performance.now) ? performance.now() : Date.now();
@@ -50,6 +56,7 @@
       noiseBuf = null;
       return;
     }
+    loadSamples();
     bindUnlock();
   }
 
@@ -66,12 +73,103 @@
   function unlock() {
     if (!ctx) init();
     if (!ctx) return;
+    loadSamples();
     try {
       if (ctx.state === 'suspended') {
         var p = ctx.resume();
         if (p && p.catch) p.catch(function () {});
       }
     } catch (e) { /* 忽略自动播放限制错误 */ }
+  }
+
+  // ---------------- 真实采样（CC0 WAV data URI） ----------------
+  // data URI 直接从内存解码，file:// 下也不发任何网络 / fetch 请求
+  function decodeSample(name, uri, done) {
+    var buf;
+    try {
+      var b64 = uri.slice(uri.indexOf(',') + 1);
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      buf = bytes.buffer;
+    } catch (e) {
+      done(false);
+      return;
+    }
+    var finished = false;
+    function finish(ok, decoded) {
+      if (finished) return;
+      finished = true;
+      if (ok && decoded) samples[name] = decoded;
+      done(ok);
+    }
+    try {
+      // 同时兼容 Promise 与旧式回调（finish 保证只结算一次）
+      var ret = ctx.decodeAudioData(buf, function (d) { finish(true, d); }, function () { finish(false); });
+      if (ret && typeof ret.then === 'function') {
+        ret.then(function (d) { finish(true, d); }, function () { finish(false); });
+      }
+    } catch (e) {
+      finish(false);
+    }
+  }
+
+  function loadSamples() {
+    if (!ctx || samplesLoading || samplesUnavailable) return;
+    if (samples.hit1 || samples.hit2 || samples.bounce) return;
+    var PP = window.PP_SAMPLES;
+    if (!PP || typeof PP !== 'object') { samplesUnavailable = true; return; }
+    var names = ['hit1', 'hit2', 'bounce'];
+    var list = [];
+    for (var i = 0; i < names.length; i++) {
+      var uri = PP[names[i]];
+      if (typeof uri === 'string' && uri.indexOf('base64,') >= 0) list.push(names[i]);
+    }
+    if (!list.length) { samplesUnavailable = true; return; }
+    samplesLoading = true;
+    var left = list.length;
+    var okCount = 0;
+    function onDone(ok) {
+      if (ok) okCount++;
+      left--;
+      if (left <= 0) {
+        samplesLoading = false;
+        if (okCount === 0) samplesUnavailable = true;
+      }
+    }
+    for (var n = 0; n < list.length; n++) {
+      (function (name) {
+        decodeSample(name, PP[name], onDone);
+      })(list[n]);
+    }
+  }
+
+  // 播放采样：成功返回 true；未运行/无样本/异常返回 false，由调用方回退合成器
+  function playSample(name, rate, gain, lowpassHz) {
+    if (!running() || !samples[name]) return false;
+    try {
+      var t0 = ctx.currentTime;
+      var src = ctx.createBufferSource();
+      src.buffer = samples[name];
+      src.playbackRate.value = rate || 1;
+      var tail = src;
+      if (lowpassHz) {
+        var flt = ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.value = lowpassHz;
+        flt.Q.value = 0.7;
+        src.connect(flt);
+        tail = flt;
+      }
+      var g = ctx.createGain();
+      g.gain.value = Math.max(0.0001, gain || 0.5);
+      tail.connect(g);
+      g.connect(master);
+      src.start(t0);
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   // ---------------- 合成器基础 ----------------
@@ -175,53 +273,74 @@
   }
 
   // ---------------- 具体音效 ----------------
-  // 击球：乒乓球打在胶皮上的短促"啪/pit"——高频噪声脉冲 + 胶皮阻尼共振 + 很轻的底板木声；
-  // 全部成分 ≥ 500Hz，无低频 boom，避免电子/击毁感
+  // 击球：优先播真实录音采样（hit1/hit2 随机轮换 + rate 抖动防重复）
+  // 玩家 gain 0.55~0.85 随 power 微增；AI ×0.75 且 rate ×0.97（远台略轻）
   function playHit(by, power) {
     var t = nowMs();
     if (t - lastHitAt < 28) return;
     lastHitAt = t;
     var p = clamp(typeof power === 'number' ? power : 0.6, 0, 1.5);
-    // 每次击球随机 ±7% 音高偏移，连续对拉不像机关枪
+    var isAi = by === 'ai';
+    var name = Math.random() < 0.5 ? 'hit1' : 'hit2';
+    if (!samples[name]) name = samples.hit1 ? 'hit1' : (samples.hit2 ? 'hit2' : '');
+    if (name) {
+      var gain = (0.55 + 0.30 * clamp(p / 1.35, 0, 1)) * (isAi ? 0.75 : 1);
+      var rate = (0.93 + Math.random() * 0.15) * (isAi ? 0.97 : 1);
+      if (playSample(name, rate, gain, 0)) return;
+    }
+    playHitSynth(by, power);
+  }
+
+  // 合成兜底：采样未解码完成/不可用时使用（高频"啪"+胶皮共振+底板木声，无低频）
+  function playHitSynth(by, power) {
+    var p = clamp(typeof power === 'number' ? power : 0.6, 0, 1.5);
     var j = 0.93 + Math.random() * 0.14;
-    // 力量只做轻微亮度/响度变化；AI 远台整体略轻
     var side = by === 'ai' ? 0.8 : 1.0;
     var pn = clamp(p / 1.35, 0.15, 1);
     var lvl = side * (0.82 + 0.18 * pn);
     var bright = 0.94 + 0.12 * pn;
 
-    // 主层：胶皮撞击脉冲（~2.9k→2.1kHz 带通噪声，32ms，attack 1ms）
     noise({ filter: 'bandpass', f0: 2900 * j * bright, f1: 2100 * j * bright, q: 1.3, dur: 0.032, gain: 0.21 * lvl, attack: 0.001 });
-    // 辅层：球体/胶皮阻尼共振（~1.5k→1.16kHz，26ms）
     tone({ type: 'sine', f0: 1500 * j * bright, f1: 1160 * j * bright, dur: 0.026, gain: 0.085 * lvl, attack: 0.001 });
-    // 木质层：底板轻微共振（~640Hz 窄带噪声，Q 3，17ms）
     noise({ filter: 'bandpass', f0: 640 * j, f1: 580 * j, q: 3.0, dur: 0.017, gain: 0.055 * lvl, attack: 0.0015 });
   }
 
   function playBounce(on) {
     if (on === 'table') {
-      // 球弹台面"哒"：极短高频阻尼振荡 + 20ms 撞击噪声
-      var j = 0.94 + Math.random() * 0.12;
-      tone({ type: 'sine', f0: 1950 * j, f1: 1250 * j, dur: 0.022, gain: 0.12, attack: 0.001 });
-      noise({ filter: 'bandpass', f0: 2400 * j, f1: 1800 * j, q: 1.4, dur: 0.02, gain: 0.12, attack: 0.001 });
+      // 球弹台面"哒"：真实 bounce 采样，rate 0.95~1.05，gain 0.35~0.50
+      if (playSample('bounce', 0.95 + Math.random() * 0.10, 0.35 + Math.random() * 0.15, 0)) return;
+      playBounceTableSynth();
     } else if (on === 'floor') {
-      // 落地：闷短轻，不再像砸地
-      tone({ type: 'sine', f0: 120, f1: 72, dur: 0.06, gain: 0.14, attack: 0.002 });
-      noise({ filter: 'lowpass', f0: 300, dur: 0.05, gain: 0.075, attack: 0.003 });
+      // 落地闷声：bounce 采样 0.5 倍速 + ~450Hz 低通，gain 0.25
+      if (playSample('bounce', 0.5, 0.25, 450)) return;
+      playBounceFloorSynth();
     } else {
       // 擦网（core 会同时发 net 与 bounce(net)，做 60ms 去重）
       playNetSound();
     }
   }
 
+  function playBounceTableSynth() {
+    var j = 0.94 + Math.random() * 0.12;
+    tone({ type: 'sine', f0: 1950 * j, f1: 1250 * j, dur: 0.022, gain: 0.12, attack: 0.001 });
+    noise({ filter: 'bandpass', f0: 2400 * j, f1: 1800 * j, q: 1.4, dur: 0.02, gain: 0.12, attack: 0.001 });
+  }
+
+  function playBounceFloorSynth() {
+    tone({ type: 'sine', f0: 120, f1: 72, dur: 0.06, gain: 0.14, attack: 0.002 });
+    noise({ filter: 'lowpass', f0: 300, dur: 0.05, gain: 0.075, attack: 0.003 });
+  }
+
   function playNetSound() {
     var t = nowMs();
     if (t - lastNetAt < 60) return;
     lastNetAt = t;
-    // 网绳摩擦沙沙声：两段轻短带通噪声，去掉低频"咚"
+    // 网绳摩擦沙沙声：两段轻短带通噪声，无低频
     var j = 0.92 + Math.random() * 0.16;
     noise({ filter: 'bandpass', f0: 1500 * j, f1: 1050 * j, q: 0.9, dur: 0.11, gain: 0.10, attack: 0.012 });
     noise({ filter: 'bandpass', f0: 1150 * j, f1: 900 * j, q: 0.8, dur: 0.14, gain: 0.06, attack: 0.02, delay: 0.012 });
+    // 叠加极轻的触网短促采样（样本未就绪时静默跳过）
+    playSample('bounce', 0.75, 0.07, 700);
   }
 
   function playNet() {
