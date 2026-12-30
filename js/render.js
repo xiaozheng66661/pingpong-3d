@@ -27,7 +27,9 @@
   // 球拍显示位置（渲染层再做一次轻量平滑，掩盖逻辑步进）
   var disp = { px: 0, pz: 1.55, ax: 0, az: -1.55 };
   // 挥拍动画进度（1 → 0）
-  var swing = { player: 0, ai: 0, playerDir: 1, aiDir: 1 };
+  var swing = { player: 0, ai: 0, playerUp: 0, playerSide: 0, aiUp: 0, aiSide: 0 };
+  // 最近一帧玩家手势向量（事件回调里用来决定挥拍动画方向）
+  var lastGesture = { active: false, nx: 0, nyTop: 0, stroke: 'flat' };
 
   var shakeAmp = 0;
   var shakeTime = 0;
@@ -618,7 +620,9 @@
     pGeo.attributes.aSize.needsUpdate = true;
   }
 
-  function updateTrail(x, y, z, dt, visible) {
+  function updateTrail(x, y, z, dt, visible, spinTop, spinSide) {
+    spinTop = spinTop || 0;
+    spinSide = spinSide || 0;
     if (!visible) {
       if (trailPoints.visible) trailPoints.visible = false;
       trailCount = 0;
@@ -641,20 +645,43 @@
       trailLast.x = x; trailLast.y = y; trailLast.z = z;
       trailLast.valid = true;
     }
+    // 旋转表现（克制）：上旋拖尾偏暖且更长，下旋偏青且更短，侧旋偏紫；
+    // 越旧的点沿旋转方向轻微弯曲，形成弧线感
+    var life = 0.42 * (1 + 0.25 * clamp(spinTop, -1, 1));
+    var cr = 0.55, cg = 0.86, cb = 1.0;
+    if (spinTop > 0.02) {
+      var wt = spinTop * 0.5;
+      cr += (1.0 - cr) * wt;
+      cg += (0.78 - cg) * wt;
+      cb += (0.46 - cb) * wt;
+    } else if (spinTop < -0.02) {
+      var ct = -spinTop * 0.45;
+      cr += (0.50 - cr) * ct;
+      cg += (1.0 - cg) * ct;
+      cb += (0.74 - cb) * ct;
+    }
+    if (Math.abs(spinSide) > 0.02) {
+      var st = Math.min(1, Math.abs(spinSide)) * 0.3;
+      cr += (0.96 - cr) * st;
+      cg += (0.66 - cg) * st;
+      cb += (0.98 - cb) * st;
+    }
     var base = trailCount > 0 ? (trailHead - 1 + TRAIL_N) % TRAIL_N : 0;
     for (var i = 0; i < TRAIL_N; i++) {
       var o = i * 3;
       if (i < trailCount) {
         var j = ((base - i) % TRAIL_N + TRAIL_N) % TRAIL_N;
         var age = animTime - trailTime[j];
-        var f = Math.max(0, 1 - age / 0.42);
+        var f = Math.max(0, 1 - age / life);
         f = f * f * (1 - i / TRAIL_N);
-        trailPos[o] = trailRing[j * 3];
-        trailPos[o + 1] = trailRing[j * 3 + 1];
+        var k = i / TRAIL_N;
+        var curl = k * k;
+        trailPos[o] = trailRing[j * 3] - spinSide * 0.07 * curl;
+        trailPos[o + 1] = trailRing[j * 3 + 1] - spinTop * 0.09 * curl;
         trailPos[o + 2] = trailRing[j * 3 + 2];
-        trailCol[o] = 0.55 * f;
-        trailCol[o + 1] = 0.86 * f;
-        trailCol[o + 2] = 1.0 * f;
+        trailCol[o] = cr * f;
+        trailCol[o + 1] = cg * f;
+        trailCol[o + 2] = cb * f;
       } else {
         trailPos[o] = x; trailPos[o + 1] = y; trailPos[o + 2] = z;
         trailCol[o] = 0; trailCol[o + 1] = 0; trailCol[o + 2] = 0;
@@ -691,15 +718,25 @@
     switch (ev.type) {
       case 'hit': {
         var power = clamp(num(ev.power, 0.6), 0, 1.5);
+        // 挥拍方向：播放期间直接跟随实时手势；手势已松开或旧版事件则用事件里的旋转/stroke 推断
+        var evUp = num(ev.spinTop, 0);
+        var evSide = num(ev.spinSide, 0);
+        if (!evUp && !evSide) {
+          if (ev.stroke === 'topspin') evUp = 0.7;
+          else if (ev.stroke === 'backspin') evUp = -0.7;
+          else if (ev.stroke === 'sidespin') evSide = 0.7;
+        }
         if (ev.by === 'ai') {
           swing.ai = 1;
-          swing.aiDir = (wx >= disp.ax) ? 1 : -1;
+          swing.aiUp = clamp(evUp, -1, 1);
+          swing.aiSide = clamp(evSide, -1, 1);
           // 命中反馈克制化：粒子/震屏约为原来的四到五成
           burst(wx, wy, wz, 5, PAL_COOL, 0.8 + power * 0.35, 0.26, 0.095, 1.4);
           addShake(0.003 + 0.004 * power);
         } else {
           swing.player = 1;
-          swing.playerDir = (wx >= disp.px) ? 1 : -1;
+          swing.playerUp = lastGesture.active ? lastGesture.nyTop : clamp(evUp, -1, 1);
+          swing.playerSide = lastGesture.active ? lastGesture.nx : clamp(evSide, -1, 1);
           burst(wx, wy, wz, 6, PAL_WARM, 0.85 + power * 0.35, 0.28, 0.10, 1.5);
           addShake(0.004 + 0.006 * power);
         }
@@ -879,13 +916,28 @@
       disp.az += (taZ - disp.az) * pk;
     }
 
+    // 手势姿态：上挑→拍面前倾(闭合)，下切→拍面后仰(开放)，横拉→侧摆
+    var gest = inMatch ? s.gesture : null;
+    var gActive = !!(gest && gest.active);
+    var gNx = gActive ? clamp(num(gest.nx), -1, 1) : 0;
+    var gNy = gActive ? clamp(num(gest.nyTop), -1, 1) : 0;
+    lastGesture.active = gActive;
+    lastGesture.nx = gNx;
+    lastGesture.nyTop = gNy;
+    lastGesture.stroke = (gest && gest.stroke) || 'flat';
+    var postureX = -0.42 * gNy;
+    var postureZ = -0.34 * gNx;
+
     if (swing.player > 0) swing.player = Math.max(0, swing.player - dt / 0.27);
     if (swing.ai > 0) swing.ai = Math.max(0, swing.ai - dt / 0.27);
-    applyPaddle(playerPaddle, disp.px, disp.pz, false, swing.player, swing.playerDir);
-    applyPaddle(aiPaddle, disp.ax, disp.az, true, swing.ai, swing.aiDir);
+    applyPaddle(playerPaddle, disp.px, disp.pz, false, swing.player, swing.playerUp, swing.playerSide, postureX, postureZ);
+    applyPaddle(aiPaddle, disp.ax, disp.az, true, swing.ai, swing.aiUp, swing.aiSide, 0, 0);
 
-    // --- 拖尾（发球准备时球在手中，不画拖尾避免跨台连线） ---
-    updateTrail(bx, by, bz, dt, ballVisible && !(inMatch && phase === 'serveReady'));
+    // --- 拖尾（发球准备时球在手中，不画拖尾避免跨台连线；带旋转色调/弧度） ---
+    var ballSpin = (inMatch && ball.spin) ? ball.spin : null;
+    var spinTop = ballSpin ? clamp(num(ballSpin.top), -1, 1) : 0;
+    var spinSide = ballSpin ? clamp(num(ballSpin.side), -1, 1) : 0;
+    updateTrail(bx, by, bz, dt, ballVisible && !(inMatch && phase === 'serveReady'), spinTop, spinSide);
 
     // --- 事件兜底（若事件未转发进来，用状态变化推断） ---
     var scoreP = s.score ? num(s.score.player) : 0;
@@ -900,9 +952,13 @@
         var byPlayer = (s.rally && s.rally.lastHitter === 'player') || (ball.lastHitBy === 'player');
         if (byPlayer) {
           swing.player = 1;
+          swing.playerUp = lastGesture.nyTop;
+          swing.playerSide = lastGesture.nx;
           burst(bx, by, bz, 10, PAL_WARM, 1.8, 0.36, 0.18, 1.8);
         } else {
           swing.ai = 1;
+          swing.aiUp = 0;
+          swing.aiSide = 0;
           burst(bx, by, bz, 8, PAL_COOL, 1.5, 0.34, 0.16, 1.6);
         }
         addShake(0.02);
@@ -948,11 +1004,24 @@
     renderer.render(scene, camera);
   }
 
-  function applyPaddle(mesh, x, z, isAI, sw, dir) {
+  // up: 上挑(+)/下切(-)；side: 横拉方向；postureX/Z: 持拍手势倾角（仅玩家）
+  function applyPaddle(mesh, x, z, isAI, sw, up, side, postureX, postureZ) {
     var p = 1 - sw;
     var e = sw > 0 ? Math.sin(clamp(p, 0, 1) * Math.PI) : 0;
-    mesh.position.set(x, TABLE_Y + 0.125, z + e * (isAI ? 0.07 : -0.07));
-    mesh.rotation.set(-0.32 - e * 0.6, isAI ? Math.PI : 0, e * 0.55 * dir, 'YXZ');
+    var fwd = isAI ? 1 : -1;
+    var upPos = Math.max(0, up);
+    var upNeg = Math.max(0, -up);
+    // 无明显手势时退化为轻平击前探
+    var flatW = Math.max(0, 1 - Math.max(Math.abs(up), Math.abs(side)) * 2.5);
+    mesh.position.set(
+      x + e * side * 0.075,
+      TABLE_Y + 0.125 + e * (upPos * 0.09 - upNeg * 0.07),
+      z + e * fwd * (0.05 * flatW + 0.035 * (1 - flatW))
+    );
+    // 上挑：前倾向上刷；下切：后仰向下切；横拉：绕 Z 侧摆
+    var rotX = -0.32 + postureX - e * (0.35 * flatW + upPos * 0.75 - upNeg * 0.55);
+    var rotZ = postureZ - e * side * 0.72;
+    mesh.rotation.set(rotX, isAI ? Math.PI : 0, rotZ, 'YXZ');
   }
 
   window.PPRender = {

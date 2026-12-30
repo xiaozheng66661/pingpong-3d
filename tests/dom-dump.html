@@ -42,13 +42,7 @@
           </div>
 
           <button id="btn-help" class="btn-link" type="button" aria-expanded="false">操作说明</button>
-          <div id="help-panel" class="help-panel hidden">
-            <div class="help-item"><span class="help-key">鼠标 / A D</span><span class="help-desc">左右移动球拍</span></div>
-            <div class="help-item"><span class="help-key">W S</span><span class="help-desc">上下调整击球深浅</span></div>
-            <div class="help-item"><span class="help-key">空格 / 左键</span><span class="help-desc">发球、挥拍加力</span></div>
-            <div class="help-item"><span class="help-key">Esc / P</span><span class="help-desc">暂停比赛</span></div>
-            <p class="help-note">球拍击球位置决定落点方向；来球靠近时挥拍可获得力量加成。</p>
-          </div>
+          <div id="help-panel" class="help-panel hidden"><div class="help-item"><span class="help-key">按住左键拖动</span><span class="help-desc">挥拍手势，松开触发挥拍</span></div><div class="help-item"><span class="help-key">↑ 上挑</span><span class="help-desc">上旋弧圈 · 拍面前倾</span></div><div class="help-item"><span class="help-key">↓ 下切</span><span class="help-desc">下旋搓球 · 拍面后仰</span></div><div class="help-item"><span class="help-key">← → 横拉</span><span class="help-desc">侧旋变线</span></div><div class="help-item"><span class="help-key">点按 / 空格</span><span class="help-desc">平击快攻</span></div><div class="help-item"><span class="help-key">鼠标 / A D</span><span class="help-desc">移动球拍</span></div><div class="help-item"><span class="help-key">W S</span><span class="help-desc">调整击球深浅</span></div><div class="help-item"><span class="help-key">Esc / P</span><span class="help-desc">暂停比赛</span></div><p class="help-note">发球：点按 / 空格为平击发球；按住左键拖动再松开可带旋转发球（上挑上旋、下切下旋、横拉侧旋）。拉得越足、按得越久，力量越大。</p></div>
         </div>
       </div>
       <footer class="menu-footer">移动鼠标控制球拍 · 空格或左键挥拍 · Esc 暂停</footer>
@@ -127,8 +121,8 @@
         <button id="gameover-action" class="btn btn-primary hidden" type="button">查看对阵表</button>
       </div>
 
-      <div class="hud-hint">鼠标 / A D 移动球拍 · 空格或左键挥拍 · W S 调深浅 · Esc 暂停</div>
-    </div>
+      <div class="hud-hint">按住左键拖动挥拍 · ↑上旋 / ↓下旋 / ←→侧旋 · 点按或空格平击 · 鼠标或 A D 移动 · Esc 暂停</div>
+    <div id="stroke-tag" class="stroke-tag"></div></div>
 
     <!-- ================= 暂停层 ================= -->
     <div id="pause-overlay" class="overlay hidden">

@@ -11,6 +11,26 @@
   var keyRight = false;
   var keyUp = false;
   var keyDown = false;
+  // 鼠标/触摸按住拖动的挥拍手势状态
+  var dragging = false;
+  var dragStartX = 0;
+  var dragStartY = 0;
+
+  function matchActive() {
+    return !!(game && game.state.screen === 'match' && !game.state.paused);
+  }
+
+  function feedSwingVector(clientX, clientY) {
+    if (!dragging || !game || typeof game.setSwingVector !== 'function') return;
+    game.setSwingVector(clientX - dragStartX, clientY - dragStartY);
+  }
+
+  // 结束被中断的拖拽手势
+  function cancelDrag() {
+    if (!dragging) return;
+    dragging = false;
+    if (game) game.setSwing(false);
+  }
 
   // 鼠标在画布上的横向位置换算为 -1..1 的目标值，驱动球拍
   function handlePointerMove(e) {
@@ -63,6 +83,7 @@
     else if (k === 's' || k === 'S' || k === 'ArrowDown') { keyDown = true; e.preventDefault(); }
     else if (k === ' ' || k === 'Spacebar') {
       e.preventDefault();
+      if (dragging) return; // 鼠标拖拽挥拍进行中，忽略空格避免打断手势
       if (!e.repeat && game) {
         if (game.state.screen === 'match' && game.state.phase === 'serveReady' && game.state.server === 'player') {
           game.startServe();
@@ -85,40 +106,66 @@
     else if (k === 'w' || k === 'W' || k === 'ArrowUp') keyUp = false;
     else if (k === 's' || k === 'S' || k === 'ArrowDown') keyDown = false;
     else if (k === ' ' || k === 'Spacebar') {
-      if (game) game.setSwing(false);
+      if (game && !dragging) game.setSwing(false);
     }
   }
 
   function bindInput() {
-    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mousemove', function (e) {
+      handlePointerMove(e);
+      feedSwingVector(e.clientX, e.clientY);
+    });
     canvas.addEventListener('mousedown', function (e) {
       if (typeof PPAudio !== 'undefined' && PPAudio.unlock) PPAudio.unlock();
       if (e.button !== 0) return;
-      if (!game) return;
-      if (game.state.screen === 'match' && game.state.phase === 'serveReady' && game.state.server === 'player') {
-        game.startServe();
-      } else {
-        game.setSwing(true);
-      }
+      if (!matchActive()) return;
+      // 按下开始挥拍手势；发球也在松开时由 core 按手势结算
+      dragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      game.setSwing(true);
+      if (typeof game.setSwingVector === 'function') game.setSwingVector(0, 0);
     });
-    window.addEventListener('mouseup', function () {
-      if (game) game.setSwing(false);
+    window.addEventListener('mouseup', function (e) {
+      if (!game || e.button !== 0) return;
+      if (dragging) {
+        dragging = false;
+        game.setSwing(false);
+      }
     });
     canvas.addEventListener('touchstart', function (e) {
       if (typeof PPAudio !== 'undefined' && PPAudio.unlock) PPAudio.unlock();
-      if (e.touches && e.touches.length) {
+      if (e.touches && e.touches.length && matchActive()) {
         handlePointerMove(e.touches[0]);
-        if (game) {
-          if (game.state.screen === 'match' && game.state.phase === 'serveReady' && game.state.server === 'player') game.startServe();
-          else game.setSwing(true);
-        }
+        dragging = true;
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
+        game.setSwing(true);
+        if (typeof game.setSwingVector === 'function') game.setSwingVector(0, 0);
       }
     }, { passive: true });
     canvas.addEventListener('touchmove', function (e) {
-      if (e.touches && e.touches.length) handlePointerMove(e.touches[0]);
+      if (e.touches && e.touches.length) {
+        handlePointerMove(e.touches[0]);
+        feedSwingVector(e.touches[0].clientX, e.touches[0].clientY);
+      }
     }, { passive: true });
     canvas.addEventListener('touchend', function () {
-      if (game) game.setSwing(false);
+      if (game && dragging) {
+        dragging = false;
+        game.setSwing(false);
+      }
+    });
+    canvas.addEventListener('touchcancel', function () {
+      if (game && dragging) {
+        dragging = false;
+        game.setSwing(false);
+      }
+    });
+    // 失焦/切后台时结束未完成的手势，避免残留
+    window.addEventListener('blur', cancelDrag);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) cancelDrag();
     });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -134,6 +181,9 @@
     if (!lastTime) lastTime = now;
     var dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
+
+    // 暂停/切屏时清理残留的拖拽手势
+    if (dragging && !matchActive()) cancelDrag();
 
     // 暂停或非比赛界面时不推进物理，但保留时间轴以便 UI 动画
     if (game.state.screen === 'match' && !game.state.paused) {

@@ -25,6 +25,12 @@
   var lastMessage = '';
   var msgTimer = 0;
 
+  // 击球类型小标签（命中瞬间显示一次，克制不挡视野）
+  var strokeTag = null;
+  var strokeTagTimer = 0;
+  var lastStrokeShown = '';
+  var STROKE_TEXT = { topspin: '上旋弧圈', backspin: '下旋搓球', sidespin: '侧旋', flat: '快攻' };
+
   // 彩带
   var confetti = {
     running: false, pieces: [], ctx: null, canvas: null,
@@ -582,11 +588,27 @@
     }
   }
 
+  function hideStrokeTag() {
+    strokeTagTimer = 0;
+    if (strokeTag) strokeTag.className = 'stroke-tag';
+  }
+
+  function showStrokeTag(stroke) {
+    if (!strokeTag || !stroke || !STROKE_TEXT[stroke]) return;
+    if (curScreen !== 'match') return;
+    setText(strokeTag, STROKE_TEXT[stroke]);
+    strokeTag.className = 'stroke-tag show stroke-' + stroke;
+    strokeTagTimer = 1.0;
+    lastStrokeShown = stroke;
+  }
+
   function resetHudCaches() {
     lastScoreP = -1;
     lastScoreA = -1;
     lastMessage = '';
     msgTimer = 0;
+    lastStrokeShown = '';
+    hideStrokeTag();
     if (el['hud-message']) el['hud-message'].classList.remove('show');
   }
 
@@ -679,6 +701,16 @@
         msgTimer = 0;
         el['hud-message'].classList.remove('show');
       }
+    }
+
+    // 击球类型标签：事件未带 stroke 时用 state.lastStroke 兜底
+    if (strokeTagTimer > 0) {
+      if (!s.paused) strokeTagTimer -= dt;
+      if (strokeTagTimer <= 0) hideStrokeTag();
+    }
+    var ls = s.lastStroke;
+    if (ls && ls !== lastStrokeShown && STROKE_TEXT[ls] && s.phase !== 'serveReady') {
+      showStrokeTag(ls);
     }
   }
 
@@ -803,12 +835,43 @@
     });
   }
 
+  // 操作说明：手势挥拍 + 四招玩法（文案由 UI 注入，index.html 保持骨架）
+  function buildGestureHelp() {
+    var panel = el['help-panel'];
+    if (panel) {
+      panel.innerHTML =
+        '<div class="help-item"><span class="help-key">按住左键拖动</span><span class="help-desc">挥拍手势，松开触发挥拍</span></div>' +
+        '<div class="help-item"><span class="help-key">↑ 上挑</span><span class="help-desc">上旋弧圈 · 拍面前倾</span></div>' +
+        '<div class="help-item"><span class="help-key">↓ 下切</span><span class="help-desc">下旋搓球 · 拍面后仰</span></div>' +
+        '<div class="help-item"><span class="help-key">← → 横拉</span><span class="help-desc">侧旋变线</span></div>' +
+        '<div class="help-item"><span class="help-key">点按 / 空格</span><span class="help-desc">平击快攻</span></div>' +
+        '<div class="help-item"><span class="help-key">鼠标 / A D</span><span class="help-desc">移动球拍</span></div>' +
+        '<div class="help-item"><span class="help-key">W S</span><span class="help-desc">调整击球深浅</span></div>' +
+        '<div class="help-item"><span class="help-key">Esc / P</span><span class="help-desc">暂停比赛</span></div>' +
+        '<p class="help-note">发球：点按 / 空格为平击发球；按住左键拖动再松开可带旋转发球（上挑上旋、下切下旋、横拉侧旋）。拉得越足、按得越久，力量越大。</p>';
+    }
+    var hint = document.querySelector('.hud-hint');
+    if (hint) {
+      hint.textContent = '按住左键拖动挥拍 · ↑上旋 / ↓下旋 / ←→侧旋 · 点按或空格平击 · 鼠标或 A D 移动 · Esc 暂停';
+    }
+  }
+
   function init(game) {
     G = game;
     for (var i = 0; i < IDS.length; i++) {
       var node = $(IDS[i]);
       el[IDS[i]] = node;
       if (node) node.__hidden = node.classList.contains('hidden');
+    }
+    buildGestureHelp();
+    if (el['hud']) {
+      strokeTag = document.getElementById('stroke-tag');
+      if (!strokeTag) {
+        strokeTag = document.createElement('div');
+        strokeTag.id = 'stroke-tag';
+        strokeTag.className = 'stroke-tag';
+        el['hud'].appendChild(strokeTag);
+      }
     }
     bind();
     curScreen = '';
@@ -859,6 +922,9 @@
     for (var i = 0; i < events.length; i++) {
       var ev = events[i];
       if (!ev) continue;
+      if ((ev.type === 'hit' || ev.type === 'serve') && ev.by === 'player' && ev.stroke) {
+        showStrokeTag(ev.stroke);
+      }
       if (ev.type === 'champion' && confetti.running) {
         spawnConfetti(60, false);
       }

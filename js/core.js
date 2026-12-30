@@ -56,14 +56,23 @@
   var TOSS_TIME = 0.30;        // 抛球到击球的时间
   var TOSS_VY = 1.35;
   var SHOT_T_MIN = 0.28, SHOT_T_MAX = 0.75;
+  var TOP_ACC = 3.0;           // 上旋附加竖直加速度（top>0 向下）
+  var TOP_BOUNCE_VZ = 0.24;    // 弹桌后沿飞行方向的加速/减速系数
+  var TOP_BOUNCE_VY = 0.10;    // 上旋弹起略低、下旋弹起略高
+  var GESTURE_NORM = 120;      // 拖动像素 -> 归一化向量
+  var GESTURE_RELEASE_WIN = 0.18; // 松开后手势仍生效的窗口
+  var GESTURE_STROKE_TH = 0.22;   // 技巧分类阈值
   var SWING_WINDOW = 0.15;     // 挥拍增益窗口
   var SWING_BONUS = 0.35;      // 满增益时力量 1.0 -> 1.35
   var TRAIL_LEN = 24;
 
   var DIFF = {
-    easy: { react: 0.36, k: 5.0, speed: 1.2, errX: 0.46, mistake: 0.14, shank: 0.10, powerMin: 0.90, powerMax: 1.00, aimSpread: 0.30, corner: 0.0, spin: 0.0, serveDelay: 1.15 },
-    normal: { react: 0.18, k: 8.5, speed: 2.6, errX: 0.38, mistake: 0.045, shank: 0.05, powerMin: 1.00, powerMax: 1.12, aimSpread: 0.42, corner: 0.4, spin: 0.35, serveDelay: 0.9 },
-    hard: { react: 0.09, k: 13.0, speed: 4.2, errX: 0.31, mistake: 0.02, shank: 0.035, powerMin: 1.12, powerMax: 1.30, aimSpread: 0.44, corner: 0.8, spin: 0.7, serveDelay: 0.75 }
+    easy: { react: 0.36, k: 5.0, speed: 1.2, errX: 0.46, mistake: 0.14, shank: 0.10, powerMin: 0.90, powerMax: 1.00, aimSpread: 0.30, corner: 0.0, serveDelay: 1.15,
+      topProb: 0.10, backProb: 0.16, sideProb: 0.04, topSpinMin: 0.2, topSpinMax: 0.35, backSpinMin: 0.2, backSpinMax: 0.35, sideSpinMax: 0.25 },
+    normal: { react: 0.18, k: 8.5, speed: 2.6, errX: 0.38, mistake: 0.045, shank: 0.05, powerMin: 1.00, powerMax: 1.12, aimSpread: 0.42, corner: 0.4, serveDelay: 0.9,
+      topProb: 0.30, backProb: 0.16, sideProb: 0.16, topSpinMin: 0.3, topSpinMax: 0.5, backSpinMin: 0.25, backSpinMax: 0.45, sideSpinMax: 0.45 },
+    hard: { react: 0.09, k: 13.0, speed: 4.2, errX: 0.31, mistake: 0.02, shank: 0.035, powerMin: 1.12, powerMax: 1.30, aimSpread: 0.44, corner: 0.8, serveDelay: 0.75,
+      topProb: 0.55, backProb: 0.17, sideProb: 0.13, topSpinMin: 0.45, topSpinMax: 0.8, backSpinMin: 0.3, backSpinMax: 0.55, sideSpinMax: 0.7 }
   };
 
   var AI_ROSTER = [
@@ -117,7 +126,9 @@
       matchFormat: { gamesToWin: 2, pointsToWin: 11, winBy: 2 },
       server: 'player',
       score: { player: 0, ai: 0, gamesPlayer: 0, gamesAi: 0 },
-      ball: { x: 0, y: 0.3, z: 1.42, vx: 0, vy: 0, vz: 0, active: false, lastHitBy: 'none', trail: [] },
+      ball: { x: 0, y: 0.3, z: 1.42, vx: 0, vy: 0, vz: 0, active: false, lastHitBy: 'none', spin: { side: 0, top: 0 }, trail: [] },
+      gesture: { active: false, dx: 0, dy: 0, nx: 0, nyTop: 0, hold: 0, stroke: 'flat' },
+      lastStroke: 'flat',
       paddle: { player: { x: 0, z: PLAYER_Z }, ai: { x: 0, z: AI_Z } },
       rally: { hits: 0, lastHitter: 'none' },
       serveHud: { awaitingPlayer: false, text: '' },
@@ -140,8 +151,15 @@
     var targetNy = 0;
     var nySmooth = 0;
     var spinInput = 0;
-    var swingHeld = false;
-    var swingTime = -100;
+    // 挥拍手势（按下-拖动-松开）
+    var gActive = false;
+    var gDownTime = -100;
+    var gUpTime = -100;
+    var gDx = 0, gDy = 0, gNx = 0, gNyTop = 0, gHold = 0;
+    var pendingServeNx = 0, pendingServeNy = 0;
+    var aiServeSpinSide = 0, aiServeSpinTop = 0, aiServeStroke = 'flat';
+    var aiSpinOut = { side: 0, top: 0, stroke: 'flat' };
+    var serveOut = { ok: false };
 
     // 流程计时
     var pointTimer = 0;
@@ -153,7 +171,6 @@
 
     // 球的一拍内状态（每次击球重置）
     var ballFlags = { serve: false, bouncedOwn: false, bouncedOpp: false, netTouched: false, fault: false, crossedNet: false, errorKind: '' };
-    var ballSpin = 0;
 
     // AI 状态
     var aiTargetX = 0;
@@ -298,7 +315,8 @@
       b.vx = 0; b.vy = 0; b.vz = 0;
       b.active = !!active;
       b.lastHitBy = 'none';
-      ballSpin = 0;
+      b.spin.side = 0;
+      b.spin.top = 0;
       ballFlags.serve = false;
       ballFlags.bouncedOwn = false;
       ballFlags.bouncedOpp = false;
@@ -342,8 +360,8 @@
       spinInput = 0;
       motionSpin = 0;
       rallyTime = 0;
-      swingHeld = false;
-      swingTime = -100;
+      resetGesture();
+      state.lastStroke = 'flat';
       keySpin = false;
       keys.left = keys.right = keys.up = keys.down = false;
       state.paddle.player.x = 0;
@@ -383,6 +401,7 @@
       tossTimer = 0;
       trailTimer = 0;
       rallyTime = 0;
+      resetGesture();
       var isPlayer = state.server === 'player';
       state.serveHud.awaitingPlayer = isPlayer;
       state.serveHud.text = isPlayer ? '点击发球' : '对手发球…';
@@ -393,6 +412,71 @@
       }
     }
 
+    // 挥拍手势显示分类：上下为主 -> 上/下旋；左右为主 -> 侧旋；否则平击
+    function classifyStroke(nx, nyTop) {
+      var ax = nx < 0 ? -nx : nx;
+      var ay = nyTop < 0 ? -nyTop : nyTop;
+      if (ay >= GESTURE_STROKE_TH && ay >= ax) return nyTop > 0 ? 'topspin' : 'backspin';
+      if (ax >= GESTURE_STROKE_TH) return 'sidespin';
+      return 'flat';
+    }
+
+    function syncGesture() {
+      var g = state.gesture;
+      g.active = gActive;
+      g.dx = gDx;
+      g.dy = gDy;
+      g.nx = gNx;
+      g.nyTop = gNyTop;
+      g.hold = gHold;
+      g.stroke = classifyStroke(gNx, gNyTop);
+    }
+
+    function resetGesture(keepServePending) {
+      gActive = false;
+      gDownTime = -100;
+      gUpTime = -100;
+      gDx = 0; gDy = 0; gNx = 0; gNyTop = 0; gHold = 0;
+      if (!keepServePending) {
+        pendingServeNx = 0;
+        pendingServeNy = 0;
+      }
+      syncGesture();
+    }
+
+    // 旋转指数衰减下的加权积分 ∫0^T (T-t) e^{-λt} dt
+    function spinIntegral(T) {
+      var x = SPIN_DECAY * T;
+      if (x < 1e-4) return 0.5 * T * T;
+      return (x - 1 + Math.exp(-x)) / (SPIN_DECAY * SPIN_DECAY);
+    }
+
+    // AI 旋转/技巧抽取（scale 控制发球等场合的强度）
+    function pickAiSpin(p, scale) {
+      var r = rand();
+      var top = 0, side = 0, stroke = 'flat';
+      if (r < p.topProb) {
+        stroke = 'topspin';
+        top = (p.topSpinMin + rand() * (p.topSpinMax - p.topSpinMin)) * scale;
+      } else if (r < p.topProb + p.backProb) {
+        stroke = 'backspin';
+        top = -(p.backSpinMin + rand() * (p.backSpinMax - p.backSpinMin)) * scale;
+      } else if (r < p.topProb + p.backProb + p.sideProb) {
+        stroke = 'sidespin';
+        side = (rand() * 2 - 1) * p.sideSpinMax * scale;
+        if (side >= 0 && side < 0.2 * scale) side = 0.28 * scale;
+        if (side < 0 && side > -0.2 * scale) side = -0.28 * scale;
+      }
+      // 副旋：上下旋偶带侧旋、侧旋偶带上/下旋
+      if (stroke === 'topspin' && rand() < 0.35) side = (rand() * 2 - 1) * p.sideSpinMax * 0.5 * scale;
+      else if (stroke === 'backspin' && rand() < 0.25) side = (rand() * 2 - 1) * p.sideSpinMax * 0.4 * scale;
+      else if (stroke === 'sidespin' && rand() < 0.25) top = rand() < 0.5 ? p.topSpinMin * 0.4 * scale : -p.backSpinMin * 0.4 * scale;
+      aiSpinOut.side = clamp(side, -1, 1);
+      aiSpinOut.top = clamp(top, -1, 1);
+      aiSpinOut.stroke = stroke;
+      return aiSpinOut;
+    }
+
     // AI 参数：用户难度为基础，锦标赛每轮加档（QF→SF→决赛）
     function getAiParams() {
       var r = state.mode === 'tournament' ? state.tournament.roundIndex : 0;
@@ -401,10 +485,10 @@
       if (r <= 0) {
         aiParamsCache = base;
       } else {
-        var reactF = Math.pow(0.85, r);
-        var errF = Math.pow(0.8, r);
-        var missF = Math.pow(0.75, r);
-        var spdF = 1 + 0.08 * r;
+        var reactF = Math.pow(0.80, r);
+        var errF = Math.pow(0.72, r);
+        var missF = Math.pow(0.65, r);
+        var spdF = 1 + 0.12 * r;
         aiParamsCache = {
           react: base.react * reactF,
           k: base.k * Math.sqrt(spdF),
@@ -412,12 +496,19 @@
           errX: base.errX * errF,
           mistake: base.mistake * missF,
           shank: base.shank * missF,
-          powerMin: base.powerMin + 0.03 * r,
-          powerMax: base.powerMax + 0.04 * r,
+          powerMin: base.powerMin + 0.04 * r,
+          powerMax: base.powerMax + 0.06 * r,
           aimSpread: base.aimSpread,
-          corner: Math.min(1, base.corner + 0.12 * r),
-          spin: base.spin,
-          serveDelay: Math.max(0.5, base.serveDelay - 0.1 * r)
+          corner: Math.min(1, base.corner + 0.10 * r),
+          serveDelay: Math.max(0.5, base.serveDelay - 0.1 * r),
+          topProb: Math.min(0.85, base.topProb + 0.05 * r),
+          backProb: base.backProb,
+          sideProb: base.sideProb,
+          topSpinMin: base.topSpinMin + 0.04 * r,
+          topSpinMax: base.topSpinMax + 0.06 * r,
+          backSpinMin: base.backSpinMin,
+          backSpinMax: base.backSpinMax,
+          sideSpinMax: base.sideSpinMax
         };
       }
       aiParamsDiff = state.difficulty;
@@ -425,67 +516,131 @@
       return aiParamsCache;
     }
 
-    // 普通击球求解：T=clamp(dist/speed, 0.28, 0.75)，过网不足则 T×1.12 重算（最多 3 次）
-    function solveShot(x0, y0, z0, tx, tz, speed, spin) {
+    // 普通击球求解：T=clamp(dist/speed, 0.28, 0.75)，计入两轴旋转并保证过网
+    function solveShot(x0, y0, z0, tx, tz, speed, side, top) {
       var dx = tx - x0;
       var dz = tz - z0;
       var dist = Math.sqrt(dx * dx + dz * dz);
       var T = clamp(dist / speed, SHOT_T_MIN, SHOT_T_MAX);
-      var ax = spin * MAGNUS;
+      var ax = side * MAGNUS;
+      var gEff = G + TOP_ACC * top;
+      // 闭式估计满足过网余量所需的最短飞行时间，再精确校验兜底
+      if (dz !== 0) {
+        var c = -z0 / dz;
+        if (c > 0.02 && c < 0.98) {
+          var base = y0 + c * (R - y0);
+          var need = (NET_HEIGHT + R + 0.04) - base;
+          var denom = 0.5 * gEff * c * (1 - c);
+          if (need > 0 && denom > 1e-6) {
+            var tNetMin = Math.sqrt(need / denom) * 1.03;
+            if (tNetMin > T) T = Math.min(tNetMin, 0.9);
+          }
+        }
+      }
       var vx = 0, vy = 0, vz = 0, tries = 0;
       for (;;) {
-        var decayAdj = 1 - SPIN_DECAY * T / 3;
-        if (decayAdj < 0.5) decayAdj = 0.5;
-        vx = (dx - 0.5 * ax * T * T * decayAdj) / T;
+        var I = spinIntegral(T);
+        vx = (dx - ax * I) / T;
         vz = dz / T;
-        vy = (R - y0 + 0.5 * G * T * T) / T;
-        if (tries >= 3) break;
+        vy = (R - y0 + 0.5 * G * T * T + TOP_ACC * top * I) / T;
         var tNet = vz !== 0 ? -z0 / vz : -1;
-        if (tNet > 0 && tNet < T) {
-          var yNet = y0 + vy * tNet - 0.5 * G * tNet * tNet;
-          if (yNet >= NET_HEIGHT + R + 0.04) break;
-          T *= 1.12;
-          tries++;
-        } else {
-          break;
-        }
+        if (!(tNet > 0 && tNet < T)) break;
+        var yNet = y0 + vy * tNet - 0.5 * G * tNet * tNet - TOP_ACC * top * spinIntegral(tNet);
+        if (yNet >= NET_HEIGHT + R + 0.04) break;
+        if (T >= 0.9 || tries >= 8) break;
+        T = Math.min(T * 1.12, 0.9);
+        tries++;
       }
       shotOut.vx = vx; shotOut.vy = vy; shotOut.vz = vz;
     }
 
-    // 发球求解：先弹己方台（|z|=0.95）再过网落对方台（解析解）
-    function solveServe(x0, y0, z0, tx2, tz2, spin) {
-      var s = z0 >= 0 ? 1 : -1;
-      var z1abs = 0.95;
-      var d1 = Math.abs(z0) - z1abs;
-      if (d1 < 0.2) d1 = 0.2;
-      var d2 = z1abs + Math.abs(tz2);
-      var e = E_TABLE;
-      var denom = d2 / (FRIC * d1) - e;
-      var T1 = 0.18;
-      if (denom > 0.05 && y0 - R > 0.01) {
-        T1 = Math.sqrt(2 * e * (y0 - R) / (G * denom));
+    // 发球求解：先弹己方台（|z|=0.95）再过网落对方台，计入两轴旋转（T1 二分求根）
+    var svT2 = 0, svVy1 = 0, svTop1 = 0, svSide1 = 0;
+    function evalServeT1(T1, y0, top) {
+      var I1 = spinIntegral(T1);
+      var vy1 = (R - y0 + 0.5 * G * T1 * T1 + TOP_ACC * top * I1) / T1;
+      var decayT1 = Math.exp(-SPIN_DECAY * T1);
+      var top1 = top * decayT1;
+      var vyDown = vy1 - G * T1 - TOP_ACC * top * (1 - decayT1) / SPIN_DECAY;
+      var vy2 = -vyDown * E_TABLE * (1 - TOP_BOUNCE_VY * top1);
+      // 第二段回到 y=R 的用时 T2：vy2 t - 0.5 G t^2 - TOP_ACC*top1*I(t) = 0
+      var T2 = 2 * vy2 / G;
+      for (var k = 0; k < 4; k++) {
+        if (T2 < 0.02) { T2 = 0.02; break; }
+        var f = vy2 * T2 - 0.5 * G * T2 * T2 - TOP_ACC * top1 * spinIntegral(T2);
+        var fp = vy2 - G * T2 - TOP_ACC * top1 * (1 - Math.exp(-SPIN_DECAY * T2)) / SPIN_DECAY;
+        if (Math.abs(fp) < 1e-6) break;
+        var nT2 = T2 - f / fp;
+        T2 = nT2 > 0.02 ? nT2 : 0.02;
       }
-      T1 = clamp(T1, 0.10, 0.6);
-      var T2 = e * T1 + 2 * e * (y0 - R) / (G * T1);
-      var vzAbs = d1 / T1;
-      var ax = spin * MAGNUS;
-      var Tt = T1 + T2;
-      var decayAdj = 1 - SPIN_DECAY * Tt / 3;
-      if (decayAdj < 0.5) decayAdj = 0.5;
-      var vx = (tx2 - x0 - 0.5 * ax * (T1 * T1 + T2 * T2) * decayAdj) / (T1 + FRIC * T2);
-      var x1 = x0 + vx * T1 + 0.5 * ax * T1 * T1 * decayAdj;
+      svT2 = T2;
+      svVy1 = vy1;
+      svTop1 = top1;
+      return T2;
+    }
+
+    function solveServe(x0, y0, z0, tx2, tz2, side, top) {
+      var s = z0 >= 0 ? 1 : -1;
+      var target2 = Math.abs(tz2);
+      var z1s = [0.95, 1.03, 1.12, 1.2];
+      var bestT1 = 0.18, bestZ1 = 0.95, bestYN = -1, bestD1 = 0.2;
+      var z1abs = 0.95;
+      for (var zi = 0; zi < z1s.length; zi++) {
+        z1abs = z1s[zi];
+        var d1 = Math.abs(z0) - z1abs;
+        if (d1 < 0.12) d1 = 0.12;
+        var want = z1abs + target2;
+        // 第二段 z 飞行距离随 T1 单调递减：二分求根
+        var lo = 0.04, hi = 0.9;
+        var T1 = 0.18;
+        for (var it = 0; it < 24; it++) {
+          T1 = (lo + hi) * 0.5;
+          evalServeT1(T1, y0, top);
+          var vz1m = d1 / T1;
+          var vz2m = vz1m * FRIC * (1 + TOP_BOUNCE_VZ * svTop1);
+          if (vz2m * svT2 > want) lo = T1;
+          else hi = T1;
+        }
+        T1 = (lo + hi) * 0.5;
+        evalServeT1(T1, y0, top);
+        // 校验首弹后过网高度，偏低则把己方落点后移再解
+        var decayT1p = Math.exp(-SPIN_DECAY * T1);
+        var vyDownp = svVy1 - G * T1 - TOP_ACC * top * (1 - decayT1p) / SPIN_DECAY;
+        var vy2p = -vyDownp * E_TABLE * (1 - TOP_BOUNCE_VY * svTop1);
+        var vz2p = (d1 / T1) * FRIC * (1 + TOP_BOUNCE_VZ * svTop1);
+        var tNetp = vz2p > 0.1 ? z1abs / vz2p : 1;
+        var yNetp = R + vy2p * tNetp - 0.5 * G * tNetp * tNetp - TOP_ACC * svTop1 * spinIntegral(tNetp);
+        if (zi === 0 || yNetp > bestYN) { bestT1 = T1; bestZ1 = z1abs; bestYN = yNetp; bestD1 = d1; }
+        if (yNetp >= NET_HEIGHT + R + 0.03) { bestT1 = T1; bestZ1 = z1abs; bestD1 = d1; break; }
+      }
+      z1abs = bestZ1;
+      var d1f = bestD1;
+      evalServeT1(bestT1, y0, top);
+      var T1f = bestT1;
+      var T2 = svT2;
+      var top1 = svTop1;
+      var side1 = side * Math.exp(-SPIN_DECAY * T1f);
+      var decayT1 = Math.exp(-SPIN_DECAY * T1f);
+      var I1 = spinIntegral(T1f);
+      var I2 = spinIntegral(T2);
+      var sideDrift1 = side * MAGNUS * I1;
+      var sideVelBounce = side * MAGNUS * (1 - decayT1) / SPIN_DECAY;
+      var sideDrift2 = side1 * MAGNUS * I2;
+      var x2NoVx = x0 + sideDrift1 + sideVelBounce * FRIC * T2 + sideDrift2;
+      var vx1 = (tx2 - x2NoVx) / (T1f + FRIC * T2);
+      var x1 = x0 + vx1 * T1f + sideDrift1;
       var lim = HALF_WIDTH - 0.08;
       if (x1 > lim || x1 < -lim) {
-        vx = (clamp(x1, -lim, lim) - x0 - 0.5 * ax * T1 * T1 * decayAdj) / T1;
+        vx1 += (clamp(x1, -lim, lim) - x1) / T1f;
       }
-      shotOut.vx = vx;
-      shotOut.vy = (R - y0 + 0.5 * G * T1 * T1) / T1;
-      shotOut.vz = -s * vzAbs;
+      shotOut.vx = vx1;
+      shotOut.vy = svVy1;
+      shotOut.vz = -s * (d1f / T1f);
     }
 
     function beginServeToss() {
       if (state.phase !== 'serveReady') return;
+      resetGesture(true);
       state.phase = 'serveToss';
       tossTimer = TOSS_TIME;
       state.serveHud.awaitingPlayer = false;
@@ -501,38 +656,63 @@
         if (p.corner > 0 && rand() < 0.35 + 0.4 * p.corner) aiServeAimX = aimSide * (0.35 + rand() * 0.25);
         else aiServeAimX = (rand() * 2 - 1) * 0.45;
         aiServeAimX = clamp(aiServeAimX, -0.6, 0.6);
+        var sp = pickAiSpin(p, 0.7);
+        aiServeSpinSide = sp.side;
+        aiServeSpinTop = sp.top;
+        aiServeStroke = sp.stroke;
       }
     }
 
     function updateServeToss(dt) {
       var b = state.ball;
-      b.vy -= G * dt;
-      b.y += b.vy * dt;
+      // 只积分到抛球结束时刻，避免帧步长不整除时抛球过冲导致击球点偏低
+      var rem = dt < tossTimer ? dt : (tossTimer > 0 ? tossTimer : 0);
+      if (rem > 0) {
+        var n = Math.max(1, Math.ceil(rem * 120));
+        var h = rem / n;
+        for (var i = 0; i < n; i++) {
+          b.vy -= G * h;
+          b.y += b.vy * h;
+        }
+      }
       tossTimer -= dt;
       if (tossTimer <= 0 && state.phase === 'serveToss') executeServeHit();
     }
 
-    // 发球自动合规：先己方台弹一次，再过网落对方台
+    // 发球自动合规：先己方台弹一次，再过网落对方台；玩家按松开手势带旋转
     function executeServeHit() {
       var b = state.ball;
       var by = state.server;
       var isPlayer = by === 'player';
       var x0 = b.x, y0 = b.y, z0 = b.z;
-      var p = getAiParams();
-      var pSpin = playerSpin();
-      var spin = isPlayer ? pSpin * 0.6 : (p.spin > 0 ? (rand() * 2 - 1) * p.spin * 0.5 : 0);
+      var side = 0, top = 0, stroke = 'flat';
       var tx2, tz2;
       if (isPlayer) {
-        tx2 = clamp(state.paddle.player.x * 0.9 + pSpin * 0.2, -0.60, 0.60);
+        // 微拖死区：mag<0.05（<6px）视为平击发球，不带旋转
+        var pMag = Math.sqrt(pendingServeNx * pendingServeNx + pendingServeNy * pendingServeNy);
+        if (pMag < 0.05) {
+          side = 0;
+          top = 0;
+          stroke = 'flat';
+        } else {
+          side = clamp(pendingServeNx + motionSpin + spinInput, -1, 1);
+          top = clamp(pendingServeNy, -1, 1);
+          stroke = classifyStroke(pendingServeNx, pendingServeNy);
+        }
+        tx2 = clamp(state.paddle.player.x * 0.9, -0.60, 0.60);
         // ny=-1（屏幕顶）= 打深
         tz2 = clamp(-0.85 + 0.12 * nySmooth, -1.0, -0.70);
       } else {
+        side = aiServeSpinSide;
+        top = aiServeSpinTop;
+        stroke = aiServeStroke;
         tx2 = aiServeAimX;
         tz2 = 0.85;
       }
-      solveServe(x0, y0, z0, tx2, tz2, spin);
+      solveServe(x0, y0, z0, tx2, tz2, side, top);
       b.vx = shotOut.vx; b.vy = shotOut.vy; b.vz = shotOut.vz;
-      ballSpin = spin;
+      b.spin.side = side;
+      b.spin.top = top;
       ballFlags.serve = true;
       ballFlags.bouncedOwn = false;
       ballFlags.bouncedOpp = false;
@@ -547,8 +727,9 @@
       state.rally.lastHitter = by;
       rallyTime = 0;
       shotVersion++;
-      emit('serve', { by: by });
-      emit('hit', { by: by, power: 1.0, x: x0, y: y0, z: z0 });
+      if (isPlayer) state.lastStroke = stroke;
+      emit('serve', { by: by, stroke: stroke, spinSide: side, spinTop: top });
+      emit('hit', { by: by, power: 1.0, x: x0, y: y0, z: z0, stroke: stroke, spinSide: side, spinTop: top });
     }
 
     function awardPoint(by, kind, errMsg) {
@@ -755,6 +936,7 @@
       state.message = '';
       state.serveHud.awaitingPlayer = false;
       state.serveHud.text = '';
+      resetGesture();
       resetBall(0, 0.34, 1.42, false);
       goScreen('menu');
     }
@@ -766,6 +948,7 @@
         if (ph !== 'serveReady' && ph !== 'serveToss' && ph !== 'rally' && ph !== 'point') return;
       }
       state.paused = !state.paused;
+      resetGesture();
     }
 
     function setDifficulty(d) {
@@ -795,23 +978,40 @@
       }
     }
 
-    // 玩家击球：击球点偏移决定横向落点，竖向偏移决定深浅，挥拍时机给力量增益
+    // 玩家击球：击球点偏移决定横向落点，纵向偏移决定深浅；手势带来旋转与力量
     function doPlayerHit() {
       var b = state.ball;
       var x0 = b.x, y0 = b.y, z0 = b.z;
       var offN = clamp((b.x - state.paddle.player.x) / PLAYER_HALF, -1, 1);
-      var delta = state.timestamp - swingTime;
-      var timing = (delta >= 0 && delta <= SWING_WINDOW) ? (1 - delta / SWING_WINDOW) : 0;
-      var power = 1 + SWING_BONUS * timing;
-      var spin = playerSpin();
-      // 落点钳在台内（留边）：横向 ±0.66，深度 [0.30, 1.25]
-      var tx = clamp(offN * 0.75 + spin * 0.20, -0.66, 0.66);
-      // ny=-1（屏幕顶）= 打深；ny=+1 = 打浅近网
+      var tHit = state.timestamp;
+      // 按住期间即时结算；松开后 0.18s 内触球仍按本次手势
+      var gestureRecent = gActive || (gUpTime >= 0 && tHit >= gUpTime && tHit - gUpTime <= GESTURE_RELEASE_WIN);
+      var gnx = gestureRecent ? gNx : 0;
+      var gny = gestureRecent ? gNyTop : 0;
+      var stroke = classifyStroke(gnx, gny);
+      var spinTop = clamp(gny, -1, 1);
+      var spinSide = clamp(gnx + motionSpin + spinInput, -1, 1);
+
+      var timingBonus = 0, gestureBonus = 0;
+      if (gestureRecent) {
+        var tUp = gActive ? tHit : gUpTime;
+        var winStart = Math.max(gDownTime, tUp - GESTURE_RELEASE_WIN);
+        timingBonus = clamp(1 - (tHit - winStart) / SWING_WINDOW, 0, 1);
+        var mag = Math.sqrt(gnx * gnx + gny * gny);
+        if (mag > 1) mag = 1;
+        gestureBonus = clamp(0.55 * mag + 0.45 * clamp(gHold / 0.45, 0, 1), 0, 1);
+      }
+      var bonus = Math.max(timingBonus, gestureBonus);
+      var power = 1 + SWING_BONUS * clamp(bonus, 0, 1);
+
+      // 落点钳在台内（留边）：横向 ±0.66，深度 [0.30, 1.25]；手势只改旋转轴与力量
+      var tx = clamp(offN * 0.75, -0.66, 0.66);
       var depth = 0.85 - 0.33 * nySmooth + 0.20 * ((power - 1) / SWING_BONUS);
       var tz = clamp(-depth, -1.25, -0.30);
-      solveShot(x0, y0, z0, tx, tz, SHOT_SPEED * power, spin);
+      solveShot(x0, y0, z0, tx, tz, SHOT_SPEED * power, spinSide, spinTop);
       b.vx = shotOut.vx; b.vy = shotOut.vy; b.vz = shotOut.vz;
-      ballSpin = spin;
+      b.spin.side = spinSide;
+      b.spin.top = spinTop;
       ballFlags.serve = false;
       ballFlags.bouncedOwn = false;
       ballFlags.bouncedOpp = false;
@@ -820,9 +1020,16 @@
       ballFlags.crossedNet = false;
       ballFlags.errorKind = '';
       b.lastHitBy = 'player';
+      state.lastStroke = stroke;
+      // 松开后的手势快照只结算一拍，防止带到下一拍
+      if (!gActive) {
+        gUpTime = -100;
+        gDx = 0; gDy = 0; gNx = 0; gNyTop = 0;
+        syncGesture();
+      }
       clampBallSpeed();
       bumpRally('player');
-      emit('hit', { by: 'player', power: power, x: x0, y: y0, z: z0 });
+      emit('hit', { by: 'player', power: power, x: x0, y: y0, z: z0, stroke: stroke, spinSide: spinSide, spinTop: spinTop });
     }
 
     function doAIHit() {
@@ -834,7 +1041,10 @@
       aiPlanned = false;
       aiTargetX = 0;
       var power = p.powerMin + rand() * (p.powerMax - p.powerMin);
-      var spin = p.spin > 0 ? (rand() * 2 - 1) * p.spin : 0;
+      var sp = pickAiSpin(p, 1);
+      var spinSide = sp.side;
+      var spinTop = sp.top;
+      var stroke = sp.stroke;
       var tx, tz;
       if (p.corner > 0 && rand() < p.corner) {
         // 打玩家球拍的反方向空档
@@ -855,12 +1065,15 @@
         b.vz = (0 - z0) / tn;
         b.vx = (tx - x0) / tn;
         b.vy = (yNet - y0 + 0.5 * G * tn * tn) / tn;
-        spin = 0;
+        spinSide = 0;
+        spinTop = 0;
+        stroke = 'flat';
       } else {
-        solveShot(x0, y0, z0, tx, tz, SHOT_SPEED * power, spin);
+        solveShot(x0, y0, z0, tx, tz, SHOT_SPEED * power, spinSide, spinTop);
         b.vx = shotOut.vx; b.vy = shotOut.vy; b.vz = shotOut.vz;
       }
-      ballSpin = spin;
+      b.spin.side = spinSide;
+      b.spin.top = spinTop;
       ballFlags.serve = false;
       ballFlags.bouncedOwn = false;
       ballFlags.bouncedOpp = false;
@@ -871,7 +1084,7 @@
       b.lastHitBy = 'ai';
       clampBallSpeed();
       bumpRally('ai');
-      emit('hit', { by: 'ai', power: power, x: x0, y: y0, z: z0 });
+      emit('hit', { by: 'ai', power: power, x: x0, y: y0, z: z0, stroke: stroke, spinSide: spinSide, spinTop: spinTop });
     }
 
     // ---------- 球的物理与规则 ----------
@@ -879,10 +1092,11 @@
       var b = state.ball;
       var bx = b.x;
       var bz = b.z;
+      var topB = b.spin.top;
       b.y = R;
-      b.vy = -b.vy * E_TABLE;
+      b.vy = -b.vy * E_TABLE * (1 - TOP_BOUNCE_VY * topB);
       b.vx *= FRIC;
-      b.vz *= FRIC;
+      b.vz *= FRIC * (1 + TOP_BOUNCE_VZ * topB);
       emit('bounce', { on: 'table', x: bx, y: 0, z: bz });
 
       if (ballFlags.fault) {
@@ -940,9 +1154,11 @@
     function substep(h) {
       var b = state.ball;
       var px = b.x, py = b.y, pz = b.z;
-      b.vy -= G * h;
-      b.vx += ballSpin * MAGNUS * h;
-      ballSpin *= Math.exp(-SPIN_DECAY * h);
+      b.vy -= (G + TOP_ACC * b.spin.top) * h;
+      b.vx += b.spin.side * MAGNUS * h;
+      var spDecay = Math.exp(-SPIN_DECAY * h);
+      b.spin.side *= spDecay;
+      b.spin.top *= spDecay;
       b.x += b.vx * h;
       b.y += b.vy * h;
       b.z += b.vz * h;
@@ -966,7 +1182,8 @@
             b.vz *= 0.55;
             b.vx *= 0.7;
             b.vy *= 0.6;
-            ballSpin *= 0.5;
+            b.spin.side *= 0.5;
+            b.spin.top *= 0.5;
           } else {
             // 直接下网：弹回击球方一侧
             emit('net', {});
@@ -979,7 +1196,8 @@
             b.vz = -b.vz * 0.25;
             b.vx *= 0.7;
             b.vy *= 0.6;
-            ballSpin = 0;
+            b.spin.side = 0;
+            b.spin.top = 0;
             return;
           }
         } else {
@@ -1038,22 +1256,24 @@
       var b = state.ball;
       var x = b.x, y = b.y, z = b.z;
       var vx = b.vx, vy = b.vy, vz = b.vz;
-      var spin = ballSpin;
+      var spinSide = b.spin.side, spinTop = b.spin.top;
       var dt = 1 / 120;
       var bounced = !!ballFlags.bouncedOpp;
       var dir = vz < 0 ? -1 : 1;
       for (var i = 0; i < 480; i++) {
-        vy -= G * dt;
-        vx += spin * MAGNUS * dt;
-        spin *= Math.exp(-SPIN_DECAY * dt);
+        vy -= (G + TOP_ACC * spinTop) * dt;
+        vx += spinSide * MAGNUS * dt;
+        var sd = Math.exp(-SPIN_DECAY * dt);
+        spinSide *= sd;
+        spinTop *= sd;
         x += vx * dt;
         y += vy * dt;
         z += vz * dt;
         if (y <= R && vy < 0 && Math.abs(x) <= HALF_WIDTH + R && Math.abs(z) <= HALF_LENGTH + R) {
           y = R;
-          vy = -vy * E_TABLE;
+          vy = -vy * E_TABLE * (1 - TOP_BOUNCE_VY * spinTop);
           vx *= FRIC;
-          vz *= FRIC;
+          vz *= FRIC * (1 + TOP_BOUNCE_VZ * spinTop);
           bounced = true;
         }
         if (bounced && ((dir < 0 && z <= zPlane) || (dir > 0 && z >= zPlane))) {
@@ -1167,18 +1387,39 @@
       if (typeof s === 'number' && isFinite(s)) spinInput = clamp(s, -1, 1);
     }
 
+    // 鼠标/触摸：按下开始手势，拖动更新向量，松开结束（发球在松开时按手势结算）
     function setSwing(active) {
       if (active) {
-        if (!swingHeld) {
-          swingHeld = true;
-          swingTime = state.timestamp;
-          if (state.screen === 'match' && !state.paused && state.phase === 'serveReady' && state.server === 'player') {
-            beginServeToss();
-          }
+        if (state.paused) return;
+        if (!gActive) {
+          gActive = true;
+          gDownTime = state.timestamp;
+          gUpTime = -100;
+          gDx = 0; gDy = 0; gNx = 0; gNyTop = 0; gHold = 0;
+          syncGesture();
         }
       } else {
-        swingHeld = false;
+        if (!gActive) return;
+        gActive = false;
+        gUpTime = state.timestamp;
+        syncGesture();
+        if (state.screen === 'match' && !state.paused && state.phase === 'serveReady' && state.server === 'player') {
+          pendingServeNx = gNx;
+          pendingServeNy = gNyTop;
+          beginServeToss();
+        }
       }
+    }
+
+    function setSwingVector(dx, dy) {
+      if (state.paused) return;
+      var vx = (typeof dx === 'number' && isFinite(dx)) ? dx : 0;
+      var vy = (typeof dy === 'number' && isFinite(dy)) ? dy : 0;
+      gDx = vx;
+      gDy = vy;
+      gNx = clamp(vx / GESTURE_NORM, -1, 1);
+      gNyTop = clamp(-vy / GESTURE_NORM, -1, 1);
+      syncGesture();
     }
 
     function setKey(action, down) {
@@ -1199,6 +1440,9 @@
     function startServe() {
       if (state.screen !== 'match' || state.paused) return;
       if (state.phase !== 'serveReady' || state.server !== 'player') return;
+      // 立即平击发球（空格/键盘）
+      pendingServeNx = 0;
+      pendingServeNy = 0;
       beginServeToss();
     }
 
@@ -1241,6 +1485,10 @@
       if (state.screen !== 'match') return;
 
       handleKeys(dt);
+      if (gActive) {
+        gHold += dt;
+        state.gesture.hold = gHold;
+      }
       updatePaddles(dt);
       updateAI(dt);
 
@@ -1286,6 +1534,7 @@
       setPaddleTarget: setPaddleTarget,
       setPaddleY: setPaddleY,
       setSwing: setSwing,
+      setSwingVector: setSwingVector,
       setSpinInput: setSpinInput,
       setKey: setKey,
       startGame: startGame,

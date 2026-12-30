@@ -1,5 +1,5 @@
 {
-  "time": "2026-12-30T08:39:05.073Z",
+  "time": "2026-12-30T09:04:43.910Z",
   "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "results": [
     {
@@ -23,7 +23,12 @@
       "detail": "bracketShownBefore=true hudVisible=true bracketHidden=true round=\"四分之一决赛\" btn=\"进入四分之一决赛\""
     },
     {
-      "name": "比赛中按空格发球后仍停留在比赛屏且无异常",
+      "name": "拖拽手势发球（上挑）显示击球类型标签「上旋弧圈」",
+      "ok": true,
+      "detail": "seen=[\"快攻|stroke-tag show stroke-flat\",\"上旋弧圈|stroke-tag show stroke-topspin\"]"
+    },
+    {
+      "name": "手势发球后比赛运行无异常且停留在比赛屏",
       "ok": true,
       "detail": "hud=true exceptions=0"
     },

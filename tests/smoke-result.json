@@ -1,7 +1,7 @@
 {
   "url": "file:///C:/Users/cai/Desktop/pingpong-3d/index.html",
   "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "time": "2026-12-30T08:38:49.873Z",
+  "time": "2026-12-30T09:04:23.785Z",
   "results": [
     {
       "name": "headless 进程正常退出",
@@ -11,7 +11,7 @@
     {
       "name": "DOM 非空且含 <canvas id=\"game-canvas\">",
       "ok": true,
-      "detail": "domLen=11484"
+      "detail": "domLen=11910"
     },
     {
       "name": "index.html 引用的本地脚本都存在",
@@ -41,7 +41,7 @@
     {
       "name": "headless 截屏生成 tests/screenshot.png",
       "ok": true,
-      "detail": "bytes=740267"
+      "detail": "bytes=730890"
     }
   ],
   "domIds": [
@@ -112,6 +112,7 @@
     "screen-quick-result",
     "serve-prompt",
     "serve-prompt-text",
+    "stroke-tag",
     "ui-root"
   ],
   "errorLines": []

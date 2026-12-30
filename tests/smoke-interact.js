@@ -157,13 +157,31 @@ async function main() {
     record('对阵表确认后进入比赛 HUD（四分之一决赛）', brVis === true && hudVis === true && brHidden === true && /四分之一决赛/.test(roundName),
       'bracketShownBefore=' + brVis + ' hudVisible=' + hudVis + ' bracketHidden=' + brHidden + ' round=' + JSON.stringify(roundName) + ' btn=' + JSON.stringify(nextBtnText).slice(0, 30));
 
-    // 4) 空格发球 + 短暂比赛运行无异常
-    await client.eval(`window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true})); true`);
-    await sleep(120);
-    await client.eval(`window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true})); true`);
-    await sleep(1800);
+    // 4) 鼠标手势发球（v1.5）：canvas 按下 → 上挑拖动(+70,-70px) → 松开；应触发旋转发球并显示击球类型标签「上旋弧圈」
+    await client.eval(`(function(){
+      var c=document.getElementById('game-canvas'); var r=c.getBoundingClientRect();
+      var cx=r.left+r.width/2, cy=r.top+r.height/2;
+      c.dispatchEvent(new MouseEvent('mousedown',{button:0,clientX:cx,clientY:cy,bubbles:true}));
+      window.dispatchEvent(new MouseEvent('mousemove',{clientX:cx+70,clientY:cy-70,bubbles:true}));
+      window.dispatchEvent(new MouseEvent('mouseup',{button:0,clientX:cx+70,clientY:cy-70,bubbles:true}));
+      return true;
+    })()`);
+    // 轮询 stroke-tag：serveToss 0.3s 后 serve 事件才带 stroke；期间 UI 可能先闪一次旧 lastStroke 标签，这里等待目标标签出现
+    const seenTags = [];
+    let tag = null;
+    for (let i = 0; i < 18; i++) {
+      await sleep(80);
+      const t = await client.eval(`(function(){var el=document.getElementById('stroke-tag'); if(!el) return null; return {text:el.textContent||'', cls:el.className||''};})()`);
+      if (t && /show/.test(t.cls) && t.text) {
+        const key = t.text + '|' + t.cls;
+        if (seenTags.indexOf(key) < 0) seenTags.push(key);
+        if (t.text === '上旋弧圈' && /topspin/.test(t.cls || '')) { tag = t; break; }
+      }
+    }
+    record('拖拽手势发球（上挑）显示击球类型标签「上旋弧圈」', !!tag, 'seen=' + JSON.stringify(seenTags));
+    await sleep(1500);
     const hudStill = await client.eval(`(${visFn})('hud')`);
-    record('比赛中按空格发球后仍停留在比赛屏且无异常', hudStill === true && client.exceptions.length === 0, 'hud=' + hudStill + ' exceptions=' + client.exceptions.length);
+    record('手势发球后比赛运行无异常且停留在比赛屏', hudStill === true && client.exceptions.length === 0, 'hud=' + hudStill + ' exceptions=' + client.exceptions.length);
 
     // 5) Esc 暂停 → 暂停面板可见 → 点击返回菜单
     await client.eval(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true})); true`);
@@ -184,7 +202,17 @@ async function main() {
     await client.eval(`window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true})); true`);
     await sleep(120);
     await client.eval(`window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true})); true`);
-    await sleep(7000);
+    await sleep(1200);
+    // 回合中再模拟一次下切拖拽挥拍，验证手势路径运行期无异常
+    await client.eval(`(function(){
+      var c=document.getElementById('game-canvas'); var r=c.getBoundingClientRect();
+      var cx=r.left+r.width*0.4, cy=r.top+r.height*0.6;
+      c.dispatchEvent(new MouseEvent('mousedown',{button:0,clientX:cx,clientY:cy,bubbles:true}));
+      window.dispatchEvent(new MouseEvent('mousemove',{clientX:cx-20,clientY:cy+90,bubbles:true}));
+      window.dispatchEvent(new MouseEvent('mouseup',{button:0,clientX:cx-20,clientY:cy+90,bubbles:true}));
+      return true;
+    })()`);
+    await sleep(5800);
     const hudAfter = await client.eval(`({sp:(document.getElementById('hud-score-player')||{}).textContent, sa:(document.getElementById('hud-score-ai')||{}).textContent, rally:(document.getElementById('hud-rally')||{}).textContent, msg:(document.getElementById('hud-message')||{}).textContent, hudVisible:(${visFn})('hud')})`);
     record('真实对局运行 7s 无 JS 异常且 HUD 仍在比赛屏', hudAfter && hudAfter.hudVisible === true && client.exceptions.length === 0, JSON.stringify(hudAfter));
 
