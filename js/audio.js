@@ -175,24 +175,39 @@
   }
 
   // ---------------- 具体音效 ----------------
+  // 击球：乒乓球打在胶皮上的短促"啪/pit"——高频噪声脉冲 + 胶皮阻尼共振 + 很轻的底板木声；
+  // 全部成分 ≥ 500Hz，无低频 boom，避免电子/击毁感
   function playHit(by, power) {
     var t = nowMs();
     if (t - lastHitAt < 28) return;
     lastHitAt = t;
     var p = clamp(typeof power === 'number' ? power : 0.6, 0, 1.5);
-    var base = by === 'ai' ? 0.88 : 1.0;
-    tone({ type: 'sine', f0: 235 * base * (1 + p * 0.22), f1: 72 * base, dur: 0.085, gain: 0.4 + 0.2 * p, attack: 0.002 });
-    tone({ type: 'triangle', f0: 430 * base, f1: 185, dur: 0.05, gain: 0.16 + 0.1 * p, attack: 0.001 });
-    noise({ filter: 'bandpass', f0: 2200, f1: 900, q: 0.9, dur: 0.055, gain: 0.22 + 0.12 * p, attack: 0.001 });
+    // 每次击球随机 ±7% 音高偏移，连续对拉不像机关枪
+    var j = 0.93 + Math.random() * 0.14;
+    // 力量只做轻微亮度/响度变化；AI 远台整体略轻
+    var side = by === 'ai' ? 0.8 : 1.0;
+    var pn = clamp(p / 1.35, 0.15, 1);
+    var lvl = side * (0.82 + 0.18 * pn);
+    var bright = 0.94 + 0.12 * pn;
+
+    // 主层：胶皮撞击脉冲（~2.9k→2.1kHz 带通噪声，32ms，attack 1ms）
+    noise({ filter: 'bandpass', f0: 2900 * j * bright, f1: 2100 * j * bright, q: 1.3, dur: 0.032, gain: 0.21 * lvl, attack: 0.001 });
+    // 辅层：球体/胶皮阻尼共振（~1.5k→1.16kHz，26ms）
+    tone({ type: 'sine', f0: 1500 * j * bright, f1: 1160 * j * bright, dur: 0.026, gain: 0.085 * lvl, attack: 0.001 });
+    // 木质层：底板轻微共振（~640Hz 窄带噪声，Q 3，17ms）
+    noise({ filter: 'bandpass', f0: 640 * j, f1: 580 * j, q: 3.0, dur: 0.017, gain: 0.055 * lvl, attack: 0.0015 });
   }
 
   function playBounce(on) {
     if (on === 'table') {
-      tone({ type: 'sine', f0: 560, f1: 300, dur: 0.05, gain: 0.2, attack: 0.001 });
-      noise({ filter: 'highpass', f0: 3000, dur: 0.02, gain: 0.07, attack: 0.001 });
+      // 球弹台面"哒"：极短高频阻尼振荡 + 20ms 撞击噪声
+      var j = 0.94 + Math.random() * 0.12;
+      tone({ type: 'sine', f0: 1950 * j, f1: 1250 * j, dur: 0.022, gain: 0.12, attack: 0.001 });
+      noise({ filter: 'bandpass', f0: 2400 * j, f1: 1800 * j, q: 1.4, dur: 0.02, gain: 0.12, attack: 0.001 });
     } else if (on === 'floor') {
-      tone({ type: 'sine', f0: 160, f1: 58, dur: 0.14, gain: 0.28, attack: 0.002 });
-      noise({ filter: 'lowpass', f0: 520, dur: 0.1, gain: 0.14, attack: 0.002 });
+      // 落地：闷短轻，不再像砸地
+      tone({ type: 'sine', f0: 120, f1: 72, dur: 0.06, gain: 0.14, attack: 0.002 });
+      noise({ filter: 'lowpass', f0: 300, dur: 0.05, gain: 0.075, attack: 0.003 });
     } else {
       // 擦网（core 会同时发 net 与 bounce(net)，做 60ms 去重）
       playNetSound();
@@ -203,8 +218,10 @@
     var t = nowMs();
     if (t - lastNetAt < 60) return;
     lastNetAt = t;
-    noise({ filter: 'bandpass', f0: 920, f1: 600, q: 1.2, dur: 0.2, gain: 0.2, attack: 0.004 });
-    tone({ type: 'sine', f0: 132, f1: 88, dur: 0.11, gain: 0.13, attack: 0.003 });
+    // 网绳摩擦沙沙声：两段轻短带通噪声，去掉低频"咚"
+    var j = 0.92 + Math.random() * 0.16;
+    noise({ filter: 'bandpass', f0: 1500 * j, f1: 1050 * j, q: 0.9, dur: 0.11, gain: 0.10, attack: 0.012 });
+    noise({ filter: 'bandpass', f0: 1150 * j, f1: 900 * j, q: 0.8, dur: 0.14, gain: 0.06, attack: 0.02, delay: 0.012 });
   }
 
   function playNet() {
@@ -212,8 +229,8 @@
   }
 
   function playServe() {
-    noise({ filter: 'bandpass', f0: 600, f1: 2300, q: 1.8, dur: 0.12, gain: 0.09, attack: 0.01 });
-    tone({ type: 'sine', f0: 520, f1: 760, dur: 0.07, gain: 0.07, attack: 0.004 });
+    // 发球仅一声很轻的挥拍/摩擦前奏，撞击声由紧接的 hit 事件给出
+    noise({ filter: 'bandpass', f0: 700, f1: 1500, q: 1.5, dur: 0.08, gain: 0.045, attack: 0.012 });
   }
 
   function playScore(by) {

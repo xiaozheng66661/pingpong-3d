@@ -694,13 +694,14 @@
         if (ev.by === 'ai') {
           swing.ai = 1;
           swing.aiDir = (wx >= disp.ax) ? 1 : -1;
-          burst(wx, wy, wz, 9, PAL_COOL, 1.5 + power * 0.7, 0.35, 0.17, 1.6);
-          addShake(0.014 + 0.016 * power);
+          // 命中反馈克制化：粒子/震屏约为原来的四到五成
+          burst(wx, wy, wz, 5, PAL_COOL, 0.8 + power * 0.35, 0.26, 0.095, 1.4);
+          addShake(0.003 + 0.004 * power);
         } else {
           swing.player = 1;
           swing.playerDir = (wx >= disp.px) ? 1 : -1;
-          burst(wx, wy, wz, 12, PAL_WARM, 1.7 + power * 0.8, 0.38, 0.19, 1.8);
-          addShake(0.022 + 0.028 * power);
+          burst(wx, wy, wz, 6, PAL_WARM, 0.85 + power * 0.35, 0.28, 0.10, 1.5);
+          addShake(0.004 + 0.006 * power);
         }
         break;
       }

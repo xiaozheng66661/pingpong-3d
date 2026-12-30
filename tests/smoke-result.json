@@ -1,7 +1,7 @@
 {
   "url": "file:///C:/Users/cai/Desktop/pingpong-3d/index.html",
   "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "time": "2026-12-30T08:14:19.199Z",
+  "time": "2026-12-30T08:24:24.094Z",
   "results": [
     {
       "name": "headless 进程正常退出",
@@ -41,7 +41,7 @@
     {
       "name": "headless 截屏生成 tests/screenshot.png",
       "ok": true,
-      "detail": "bytes=731202"
+      "detail": "bytes=733031"
     }
   ],
   "domIds": [
