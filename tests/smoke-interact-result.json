@@ -1,5 +1,5 @@
 {
-  "time": "2026-12-30T09:04:43.910Z",
+  "time": "2026-12-30T09:09:20.707Z",
   "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "results": [
     {
@@ -25,7 +25,7 @@
     {
       "name": "拖拽手势发球（上挑）显示击球类型标签「上旋弧圈」",
       "ok": true,
-      "detail": "seen=[\"快攻|stroke-tag show stroke-flat\",\"上旋弧圈|stroke-tag show stroke-topspin\"]"
+      "detail": "seen=[\"上旋弧圈|stroke-tag show stroke-topspin\"]"
     },
     {
       "name": "手势发球后比赛运行无异常且停留在比赛屏",
@@ -45,7 +45,7 @@
     {
       "name": "真实对局运行 7s 无 JS 异常且 HUD 仍在比赛屏",
       "ok": true,
-      "detail": "{\"sp\":\"0\",\"sa\":\"1\",\"rally\":\"回合 0 拍\",\"msg\":\"制胜分!\",\"hudVisible\":true}"
+      "detail": "{\"sp\":\"1\",\"sa\":\"0\",\"rally\":\"回合 0 拍\",\"msg\":\"发球得分!\",\"hudVisible\":true}"
     },
     {
       "name": "交互全程无 JS 异常 / console.error",

@@ -1,174 +1,174 @@
 {
-  "time": "2026-12-30T09:04:49.123Z",
+  "time": "2026-12-30T09:08:57.655Z",
   "passed": 28,
   "failed": 0,
   "tests": [
     {
       "name": "API 存在性与初始状态",
       "status": "passed",
-      "ms": 8,
+      "ms": 63,
       "error": null
     },
     {
       "name": "quick 开局：match/serveReady 与赛制参数",
       "status": "passed",
-      "ms": 6,
+      "ms": 107,
       "error": null
     },
     {
       "name": "暂停：update 不推进",
       "status": "passed",
-      "ms": 5,
+      "ms": 107,
       "error": null
     },
     {
       "name": "发球→回合→得分：自然发球产生事件并进入回合",
       "status": "passed",
-      "ms": 7,
+      "ms": 40,
       "error": null
     },
     {
       "name": "自然回合：发球→对拉→得分 完整事件链与记分",
       "status": "passed",
-      "ms": 8,
+      "ms": 69,
       "error": null
     },
     {
       "name": "强制得分驱动（白盒摆球）记分正确",
       "status": "passed",
-      "ms": 7,
+      "ms": 56,
       "error": null
     },
     {
       "name": "规则：发球轮换（每 2 分 / 10-9 仍每 2 分 / 10-10 后每球换）",
       "status": "passed",
-      "ms": 6,
+      "ms": 37,
       "error": null
     },
     {
       "name": "规则：11 分且领先 2 分胜局（10-10 加赛）",
       "status": "passed",
-      "ms": 17,
+      "ms": 82,
       "error": null
     },
     {
       "name": "规则：每局结束交换发球方（第1/2/3局）",
       "status": "passed",
-      "ms": 15,
+      "ms": 163,
       "error": null
     },
     {
       "name": "赛制：quick BO3 先赢 2 局（2-0 直接结束）",
       "status": "passed",
-      "ms": 16,
+      "ms": 395,
       "error": null
     },
     {
       "name": "赛事：开局 bracket 结构（8 人、中文名、战力、唯一玩家）",
       "status": "passed",
-      "ms": 5,
+      "ms": 243,
       "error": null
     },
     {
       "name": "赛事：玩家连胜三轮 → 冠军（BO3/BO3/BO5 + AI 对阵模拟）",
       "status": "passed",
-      "ms": 23,
+      "ms": 74,
       "error": null
     },
     {
       "name": "赛事：玩家首轮负 → 八强淘汰（名次/界面流转/AI 模拟）",
       "status": "passed",
-      "ms": 12,
+      "ms": 130,
       "error": null
     },
     {
       "name": "赛事：半决赛负 → 四强；决赛负 → 亚军",
       "status": "passed",
-      "ms": 41,
+      "ms": 225,
       "error": null
     },
     {
       "name": "赛事：多随机种子完整推进，AI 模拟与对阵结构保持一致",
       "status": "passed",
-      "ms": 112,
+      "ms": 542,
       "error": null
     },
     {
       "name": "规则：11 分制全胜局的 stats.maxRally 不含发球拍",
       "status": "passed",
-      "ms": 10,
+      "ms": 50,
       "error": null
     },
     {
       "name": "v1.5 发球接口：setSwing(true) 不立即发球，松开无拖动→平击；startServe() 立即平击",
       "status": "passed",
-      "ms": 9,
+      "ms": 102,
       "error": null
     },
     {
       "name": "v1.5 手势：setSwingVector 归一化与 stroke 分类",
       "status": "passed",
-      "ms": 4,
+      "ms": 40,
       "error": null
     },
     {
       "name": "接口：confirm() 0.25s 去抖",
       "status": "passed",
-      "ms": 10,
+      "ms": 45,
       "error": null
     },
     {
       "name": "物理不变量：长时模拟无 NaN / 不穿网 / 得分归属 / 阶段流转不卡死",
       "status": "passed",
-      "ms": 139,
+      "ms": 534,
       "error": null
     },
     {
       "name": "AI 三档差异可测：easy < normal < hard（玩家得分率 / 回球）",
       "status": "passed",
-      "ms": 305,
+      "ms": 1537,
       "error": null
     },
     {
       "name": "物理参数对齐 review §4（CONST）",
       "status": "passed",
-      "ms": 5,
+      "ms": 9,
       "error": null
     },
     {
       "name": "接口细节：menu confirm 无操作 / setKey 暂停与移动 / toMenu / stats 重置",
       "status": "passed",
-      "ms": 4,
+      "ms": 9,
       "error": null
     },
     {
       "name": "手感：玩家球拍按 45/s 指数平滑跟随目标（~50ms 内 90% 跟随）",
       "status": "passed",
-      "ms": 5,
+      "ms": 10,
       "error": null
     },
     {
       "name": "v1.5 旋转发球：按住不立即发球、松开按向量旋转发球且先弹己方再落对方台内",
       "status": "passed",
-      "ms": 34,
+      "ms": 67,
       "error": null
     },
     {
       "name": "v1.5 击球手势：stroke/spin/power 与松手 0.18s 窗口",
       "status": "passed",
-      "ms": 43,
+      "ms": 73,
       "error": null
     },
     {
       "name": "v1.5 旋转物理：上旋弹桌后前冲 > 平击 > 下旋；上下旋/侧旋落点在台内且过网合规",
       "status": "passed",
-      "ms": 25,
+      "ms": 35,
       "error": null
     },
     {
       "name": "赛事：轮次强度递增（normal 与 hard，同一 bot 下 QF < 半决赛 < 决赛）",
       "status": "passed",
-      "ms": 1568,
+      "ms": 5299,
       "error": null
     }
   ]

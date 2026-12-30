@@ -703,13 +703,14 @@
       }
     }
 
-    // 击球类型标签：事件未带 stroke 时用 state.lastStroke 兜底
+    // 击球类型标签：事件未带 stroke 时用 state.lastStroke 兜底；
+    // 只在 rally 阶段兜底，避免 serveToss 期间 lastStroke 仍是旧值而闪现错误标签
     if (strokeTagTimer > 0) {
       if (!s.paused) strokeTagTimer -= dt;
       if (strokeTagTimer <= 0) hideStrokeTag();
     }
     var ls = s.lastStroke;
-    if (ls && ls !== lastStrokeShown && STROKE_TEXT[ls] && s.phase !== 'serveReady') {
+    if (ls && ls !== lastStrokeShown && STROKE_TEXT[ls] && s.phase === 'rally') {
       showStrokeTag(ls);
     }
   }

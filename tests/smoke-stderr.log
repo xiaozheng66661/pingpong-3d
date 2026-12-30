@@ -1,1 +1,2 @@
-[11372:40572:1230/170417.850:INFO:components\enterprise\browser\controller\chrome_browser_cloud_management_controller.cc:247] No machine level policy manager exists.
+[23324:4936:1230/170839.886:INFO:components\enterprise\browser\controller\chrome_browser_cloud_management_controller.cc:247] No machine level policy manager exists.
+[23324:4936:1230/170851.729:ERROR:chrome\browser\web_applications\externally_managed_app_manager.cc:681] https://chat.google.com/download?usp=chrome_default from install source 1 failed to install with reason 21
