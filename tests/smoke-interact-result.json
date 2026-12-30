@@ -1,0 +1,52 @@
+{
+  "time": "2026-12-30T08:14:34.094Z",
+  "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "results": [
+    {
+      "name": "菜单屏可见",
+      "ok": true,
+      "detail": "screen-menu visible=true"
+    },
+    {
+      "name": "点击「开始锦标赛」后显示对阵表 bracket 屏",
+      "ok": true,
+      "detail": "bracketVisible=true menuHidden=true status=\"当前轮次：四分之一决赛 · 对手：林小快\""
+    },
+    {
+      "name": "对阵表渲染出比赛场次与状态文案",
+      "ok": true,
+      "detail": "matchNodes=25 status=\"当前轮次：四分之一决赛 · 对手：林小快\""
+    },
+    {
+      "name": "对阵表确认后进入比赛 HUD（四分之一决赛）",
+      "ok": true,
+      "detail": "bracketShownBefore=true hudVisible=true bracketHidden=true round=\"四分之一决赛\" btn=\"进入四分之一决赛\""
+    },
+    {
+      "name": "比赛中按空格发球后仍停留在比赛屏且无异常",
+      "ok": true,
+      "detail": "hud=true exceptions=0"
+    },
+    {
+      "name": "Esc 暂停显示暂停面板，返回菜单生效",
+      "ok": true,
+      "detail": "pauseVisible=true menuVisible=true"
+    },
+    {
+      "name": "点击「快速友谊赛」进入 HUD（友谊赛）",
+      "ok": true,
+      "detail": "hud=true round=\"友谊赛\""
+    },
+    {
+      "name": "真实对局运行 7s 无 JS 异常且 HUD 仍在比赛屏",
+      "ok": true,
+      "detail": "{\"sp\":\"0\",\"sa\":\"1\",\"rally\":\"回合 0 拍\",\"msg\":\"制胜分!\",\"hudVisible\":true}"
+    },
+    {
+      "name": "交互全程无 JS 异常 / console.error",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "exceptions": []
+}

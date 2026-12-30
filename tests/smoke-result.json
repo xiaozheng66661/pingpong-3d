@@ -1,0 +1,118 @@
+{
+  "url": "file:///C:/Users/cai/Desktop/pingpong-3d/index.html",
+  "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "time": "2026-12-30T08:14:19.199Z",
+  "results": [
+    {
+      "name": "headless 进程正常退出",
+      "ok": true,
+      "detail": "status=0"
+    },
+    {
+      "name": "DOM 非空且含 <canvas id=\"game-canvas\">",
+      "ok": true,
+      "detail": "domLen=11439"
+    },
+    {
+      "name": "index.html 引用的本地脚本都存在",
+      "ok": true,
+      "detail": "scripts=js/three.min.js,js/core.js,js/render.js,js/ui.js,js/audio.js,js/main.js"
+    },
+    {
+      "name": "index.html 不引用外部网络资源",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "无 JS 运行时错误 / console error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "存在 UI 覆盖层节点",
+      "ok": true,
+      "detail": "overlayIds=ui-root,screen-menu,btn-quick,screen-bracket,bracket-status,bracket-grid,bracket-hint,btn-bracket-menu,btn-bracket-next,hud,hud-player,hud-serve-player,hud-player-name,hud-player-games,hud-round-name,hud-score-player,hud-score-ai,hud-games,hud-rally,hud-ai,hud-ai-games,hud-ai-name,hud-serve-ai,hud-message,pause-overlay,btn-pause-menu,screen-match-result,btn-mr-menu,screen-quick-result,btn-qr-menu,screen-champion,champion-sub,champion-stats,champion-path,btn-champion-menu,btn-champion-again"
+    },
+    {
+      "name": "首屏渲染出菜单文案",
+      "ok": true,
+      "detail": "matched"
+    },
+    {
+      "name": "headless 截屏生成 tests/screenshot.png",
+      "ok": true,
+      "detail": "bytes=731202"
+    }
+  ],
+  "domIds": [
+    "bracket-grid",
+    "bracket-hint",
+    "bracket-status",
+    "btn-bracket-menu",
+    "btn-bracket-next",
+    "btn-champion-again",
+    "btn-champion-menu",
+    "btn-help",
+    "btn-mr-continue",
+    "btn-mr-menu",
+    "btn-pause-menu",
+    "btn-qr-again",
+    "btn-qr-menu",
+    "btn-quick",
+    "btn-resume",
+    "btn-tournament",
+    "champion-path",
+    "champion-stats",
+    "champion-sub",
+    "confetti-canvas",
+    "difficulty-group",
+    "game-canvas",
+    "gameover-action",
+    "gameover-banner",
+    "gameover-eyebrow",
+    "gameover-score",
+    "gameover-title",
+    "goldDark",
+    "goldGrad",
+    "help-panel",
+    "hud",
+    "hud-ai",
+    "hud-ai-games",
+    "hud-ai-name",
+    "hud-games",
+    "hud-message",
+    "hud-player",
+    "hud-player-games",
+    "hud-player-name",
+    "hud-rally",
+    "hud-round-name",
+    "hud-score-ai",
+    "hud-score-player",
+    "hud-serve-ai",
+    "hud-serve-player",
+    "mr-eyebrow",
+    "mr-ga",
+    "mr-gp",
+    "mr-note",
+    "mr-path",
+    "mr-score",
+    "mr-sub",
+    "mr-title",
+    "pause-overlay",
+    "qr-ga",
+    "qr-gp",
+    "qr-score",
+    "qr-stats",
+    "qr-sub",
+    "qr-title",
+    "screen-bracket",
+    "screen-champion",
+    "screen-match-result",
+    "screen-menu",
+    "screen-quick-result",
+    "serve-prompt",
+    "serve-prompt-text",
+    "ui-root"
+  ],
+  "errorLines": []
+}
